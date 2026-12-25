@@ -1,9 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { useRegisterSW } from 'virtual:pwa-register/react';
 import { isPermissionDenied, onWriteError } from '../data/repo';
 import { sk } from '../i18n/sk';
-import { Button } from '../ui/Button';
 import { Icon, type IconName } from '../ui/Icon';
 import { useToast } from '../ui/toast-context';
 import { useOnline } from './hooks';
@@ -40,27 +38,6 @@ function SyncIndicator() {
     );
   }
   return null;
-}
-
-function UpdatePrompt() {
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegisteredSW(_url, reg) {
-      // Check for a new version every hour while the app is open.
-      if (reg) window.setInterval(() => void reg.update().catch(() => undefined), 60 * 60 * 1000);
-    },
-  });
-  if (!needRefresh) return null;
-  return (
-    <div className={s.update} role="alert">
-      <p>{sk.update.available}</p>
-      <Button variant="primary" size="small" onClick={() => void updateServiceWorker(true)}>
-        {sk.update.reload}
-      </Button>
-    </div>
-  );
 }
 
 function WriteErrorToasts() {
@@ -105,7 +82,6 @@ export function Layout() {
           </div>
         </nav>
       )}
-      <UpdatePrompt />
     </div>
   );
 }

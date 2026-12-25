@@ -20,6 +20,7 @@ import { Layout } from './Layout';
 import { useSession } from './session-context';
 import { SessionProvider } from './SessionProvider';
 import { StoreProvider } from './StoreProvider';
+import { UpdatePrompt } from './UpdatePrompt';
 
 // The scanner pulls in the ZXing WASM loader; load it on demand.
 const ScanPage = lazy(() => import('../features/add-item/ScanPage'));
@@ -77,6 +78,7 @@ export function App() {
       <SessionProvider>
         <Gate />
       </SessionProvider>
+      <UpdatePrompt />
     </ToastProvider>
   );
 }
