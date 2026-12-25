@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { goBack } from '../../app/navigation';
 import { useToday } from '../../app/hooks';
 import { useWarnDays } from '../../app/preferences';
 import { useStore } from '../../app/store-context';
@@ -63,7 +64,7 @@ export function ItemDetailPage() {
     toast(sk.detail.consumed(formatQuantity(token.amount, item.unit)), {
       action: { label: sk.common.undo, onClick: () => undo(store.ctx, token) },
     });
-    if (willEmpty) void navigate('/', { replace: true });
+    if (willEmpty) goBack(navigate);
   };
 
   const doDiscard = () => {
@@ -71,14 +72,14 @@ export function ItemDetailPage() {
     toast(`${sk.detail.discarded}: ${name}`, {
       action: { label: sk.common.undo, onClick: () => undo(store.ctx, token) },
     });
-    void navigate('/', { replace: true });
+    goBack(navigate);
   };
 
   const doDelete = () => {
     deleteItem(store.ctx, item, name);
     setConfirmDelete(false);
     toast(`${sk.detail.deleted}: ${name}`);
-    void navigate('/', { replace: true });
+    goBack(navigate);
   };
 
   const toggleOpened = () => {

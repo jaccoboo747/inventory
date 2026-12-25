@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { goBack } from '../app/navigation';
 import { useNavigate } from 'react-router';
 import { IconButton } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -27,11 +28,7 @@ export function Page({
           <IconButton
             icon="chevronLeft"
             label={sk.common.back}
-            onClick={() => {
-              if (typeof back === 'string') void navigate(back);
-              else if (window.history.length > 1) void navigate(-1);
-              else void navigate('/');
-            }}
+            onClick={() => goBack(navigate, typeof back === 'string' ? back : '/')}
           />
         )}
         <h1 className={s.title}>{title}</h1>

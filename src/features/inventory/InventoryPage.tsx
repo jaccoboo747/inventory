@@ -18,6 +18,26 @@ import s from './Inventory.module.css';
 const URGENT_PREVIEW = 5;
 const SORTS: SortMode[] = ['expiry', 'name', 'added'];
 
+function useSessionFlag(key: string): [boolean, (v: boolean) => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      return sessionStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const set = (v: boolean) => {
+    setValue(v);
+    try {
+      if (v) sessionStorage.setItem(key, '1');
+      else sessionStorage.removeItem(key);
+    } catch {
+      // Private mode without storage: the flag just is not remembered.
+    }
+  };
+  return [value, set];
+}
+
 function useFilterParams() {
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
@@ -44,7 +64,8 @@ export function InventoryPage() {
   const [warnDays] = useWarnDays();
   const { query, filters, update } = useFilterParams();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [showAllUrgent, setShowAllUrgent] = useState(false);
+  // Kept for the session so the list keeps its height when coming back to it.
+  const [showAllUrgent, setShowAllUrgent] = useSessionFlag('inventory.showAllUrgent');
 
   const { items, productsById, locationsById, categoriesById, productName } = store;
 
@@ -155,7 +176,7 @@ export function InventoryPage() {
                     ))}
                   </ul>
                   {urgent.length > URGENT_PREVIEW && (
-                    <button type="button" className={s.more} onClick={() => setShowAllUrgent((v) => !v)}>
+                    <button type="button" className={s.more} onClick={() => setShowAllUrgent(!showAllUrgent)}>
                       {showAllUrgent ? 'Zobraziť menej' : `Zobraziť všetky (${urgent.length})`}
                     </button>
                   )}

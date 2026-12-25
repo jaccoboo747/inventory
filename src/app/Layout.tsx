@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { isPermissionDenied, onWriteError } from '../data/repo';
 import { sk } from '../i18n/sk';
 import { Icon, type IconName } from '../ui/Icon';
@@ -55,11 +55,10 @@ function WriteErrorToasts() {
 export function Layout() {
   const { pathname } = useLocation();
   const showNav = TAB_PATHS.has(pathname);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
   return (
     <div className={s.shell}>
+      {/* New screens start at the top; going back restores the previous scroll position. */}
+      <ScrollRestoration />
       <SyncIndicator />
       <WriteErrorToasts />
       <Outlet />
