@@ -52,6 +52,7 @@ function setup(props: Partial<Parameters<typeof AddItemForm>[0]> = {}) {
 
 beforeEach(() => {
   addStock.mockReset();
+  addStock.mockReturnValue(['new-item', 'new-item-2']);
   localStorage.clear();
 });
 
@@ -92,7 +93,7 @@ describe('AddItemForm', () => {
     expect(input.product.save).toMatchObject({ categoryId: 'cat-01', defaultLocationId: 'loc-03', source: 'manual' });
     expect(input.product.save.code).toBeUndefined();
     expect(typeof input.durationMs).toBe('number');
-    expect(onSaved).toHaveBeenCalledWith({ next: false, packages: 2, productName: 'Kyslá kapusta' });
+    expect(onSaved).toHaveBeenCalledWith({ next: false, packages: 2, productName: 'Kyslá kapusta', itemId: 'new-item' });
   });
 
   it('known product: only a date and save (no product write)', async () => {

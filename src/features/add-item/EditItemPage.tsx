@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useToday } from '../../app/hooks';
 import { useStore } from '../../app/store-context';
 import { saveProduct, updateGroup } from '../../data/repo';
@@ -12,10 +12,12 @@ import { Chip, Select, Stepper, Switch, TextInput } from '../../ui/Form';
 import { Card, EmptyState, Page, Section } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
 import { DateField } from './DateField';
+import { REMAINING } from './editAction';
 import s from './AddItem.module.css';
 
 export function EditItemPage() {
   const { id } = useParams();
+  const [params] = useSearchParams();
   const store = useStore();
   const navigate = useNavigate();
   const item = store.items.find((i) => i.id === id);
@@ -39,10 +41,10 @@ export function EditItemPage() {
       </Page>
     );
   }
-  return <EditForm key={item.id} item={item} product={product} />;
+  return <EditForm key={item.id} item={item} product={product} focusRemaining={params.get('focus') === REMAINING} />;
 }
 
-function EditForm({ item, product }: { item: Item; product?: Product }) {
+function EditForm({ item, product, focusRemaining }: { item: Item; product?: Product; focusRemaining?: boolean }) {
   const store = useStore();
   const navigate = useNavigate();
   const toast = useToast();
@@ -165,6 +167,8 @@ function EditForm({ item, product }: { item: Item; product?: Product }) {
                 <TextInput
                   label={sk.detail.remaining}
                   inputMode="decimal"
+                  autoFocus={focusRemaining}
+                  onFocus={focusRemaining ? (e) => e.currentTarget.select() : undefined}
                   value={qty}
                   error={errors.qty}
                   onChange={(e) => setQty(e.target.value)}

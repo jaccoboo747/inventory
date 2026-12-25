@@ -31,7 +31,7 @@ const pkg = (id: string, over: Partial<Item> = {}): Item => ({
   ...over,
 });
 
-function setup(items: Item[], id: string) {
+function setup(items: Item[], id: string, search = '') {
   const store = {
     ctx: { hid: 'h', email: 'a@b.sk' },
     loaded: true,
@@ -50,7 +50,7 @@ function setup(items: Item[], id: string) {
   render(
     <ToastContext.Provider value={() => {}}>
       <StoreContext.Provider value={store}>
-        <MemoryRouter initialEntries={[`/item/${id}/edit`]}>
+        <MemoryRouter initialEntries={[`/item/${id}/edit${search}`]}>
           <Routes>
             <Route path="/item/:id/edit" element={<EditItemPage />} />
           </Routes>
@@ -88,5 +88,14 @@ describe('EditItemPage package count', () => {
     const [, members, , , packages] = updateGroup.mock.calls[0]!;
     expect((members as Item[]).map((i) => i.id)).toEqual(['a']);
     expect(packages).toBe(1);
+  });
+
+  it('opens on the remaining amount when coming from the "added" toast', async () => {
+    const user = setup([pkg('a', { opened: true, quantity: 1 })], 'a', '?focus=remaining');
+    const remaining = screen.getByLabelText('Zostáva');
+    expect(remaining).toHaveFocus();
+    await user.keyboard('0,3');
+    await user.click(screen.getByRole('button', { name: 'Uložiť' }));
+    expect(updateGroup.mock.calls[0]![2]).toMatchObject({ quantity: 0.3, initialQuantity: 1 });
   });
 });

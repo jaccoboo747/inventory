@@ -7,6 +7,7 @@ import { sk } from '../../i18n/sk';
 import { IconButton } from '../../ui/Button';
 import { Page } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
+import { editAction } from './editAction';
 import { findProductByCode } from '../catalog/catalog';
 import { AddItemForm, type ProductSeed } from './AddItemForm';
 
@@ -53,8 +54,8 @@ export function AddItemPage() {
           categories={store.categories}
           locations={store.locations}
           today={today}
-          onSaved={({ packages, productName }) => {
-            toast(`${sk.add.saved(packages)}: ${productName}`);
+          onSaved={({ packages, productName, itemId }) => {
+            toast(`${sk.add.saved(packages)}: ${productName}`, editAction(navigate, itemId));
             void navigate('/', { replace: true });
           }}
         />

@@ -11,6 +11,7 @@ import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Form';
 import { EmptyState, Page } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
+import { editAction } from './editAction';
 import { findProductByCode, findSharedByCode } from '../catalog/catalog';
 import { lookupOpenFoodFacts } from '../catalog/openFoodFacts';
 import { suggestCategory } from '../../domain/categorize';
@@ -248,9 +249,9 @@ export default function ScanPage() {
             today={today}
             quickMode
             onCancel={backToScan}
-            onSaved={({ next, packages, productName }) => {
+            onSaved={({ next, packages, productName, itemId }) => {
               setAdded((n) => n + packages);
-              toast(`${sk.add.saved(packages)}: ${productName}`);
+              toast(`${sk.add.saved(packages)}: ${productName}`, editAction(navigate, itemId));
               if (next) backToScan();
               else void navigate('/', { replace: true });
             }}

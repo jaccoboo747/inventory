@@ -39,7 +39,7 @@ export interface AddItemFormProps {
   today: IsoDate;
   /** Show "Save and scan next" as the primary action (quick mode). */
   quickMode?: boolean;
-  onSaved: (result: { next: boolean; packages: number; productName: string }) => void;
+  onSaved: (result: { next: boolean; packages: number; productName: string; itemId?: string }) => void;
   onCancel?: () => void;
 }
 
@@ -169,7 +169,7 @@ export function AddItemForm({
       }
     }
 
-    addStock(ctx, {
+    const [itemId] = addStock(ctx, {
       product: { id: productId, name: productName, save },
       share,
       packages,
@@ -182,7 +182,7 @@ export function AddItemForm({
       durationMs: performance.now() - openedAt,
     });
     setAddDefaults({ locationId });
-    onSaved({ next, packages, productName });
+    onSaved({ next, packages, productName, itemId });
   };
 
   const notice = seedNew?.notice;
