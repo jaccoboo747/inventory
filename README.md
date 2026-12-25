@@ -97,3 +97,31 @@ firestore.rules         bezpečnostné pravidlá (testy v tests/rules)
 ## Manuálny test kamery
 
 Checklist: [src/features/scanner/CHECKLIST.md](src/features/scanner/CHECKLIST.md).
+
+## Claude konektor (voliteľný, `mcp/`)
+
+Malý server ([MCP](https://modelcontextprotocol.io), Cloudflare Workers, plán Free), cez ktorý Claude vidí a upravuje zásoby: „Čo mi expiruje tento týždeň?“, „Pridaj dva jogurty do chladničky“, „Navrhni večeru z toho, čo mám“. Funguje s Claude Free (1 vlastný konektor), Pro a vyššie, na webe, v desktope aj v mobilnej appke (aj hlasom). Je to jediná výnimka zo zásady „žiadny vlastný backend“.
+
+**Nástroje:** `list_inventory` (filtre miesto, kategória, text, expirácia do N dní), `list_places_and_categories`, `search_products`, `add_items`, `consume_item`, `discard_item`. Zápisy majú rovnaký tvar ako v appke, takže sa objavia v zozname aj v histórii.
+
+**Bezpečnosť:**
+- Server nemá žiadne admin práva. Používateľ sa prihlási Googlom, server získa jeho vlastnú Firebase reláciu a Firestore volá s jeho ID tokenom, takže platia tie isté `firestore.rules` (allowlist, členstvo v domácnosti).
+- Tokeny dostane iba Claude: `ALLOWED_REDIRECT_HOSTS` (`claude.ai`, `claude.com`) sa kontroluje pri registrácii klienta aj na súhlasnej stránke.
+- Súhlas sa pýta pre každého klienta zvlášť a je viazaný na prehliadač (knižnica `@cloudflare/workers-oauth-provider`). Používateľ si vyberie čítanie, prípadne aj zápis; bez zápisu Claude nástroje na zápis vôbec nevidí.
+- Firebase relácia je v KV zašifrovaná kľúčom, ktorý má iba držiteľ tokenu. Odobratím konektora v Claude alebo vyradením z allowlistu sa prístup okamžite končí.
+
+**Nasadenie (jednorazovo):**
+1. Účet na [Cloudflare](https://dash.cloudflare.com/sign-up) (bez karty) a v Workers & Pages zvolená `workers.dev` subdoména.
+2. V `.env.local` vyplň `MCP_PUBLIC_URL=https://spajzly-mcp.<subdoména>.workers.dev` a `MCP_GOOGLE_CLIENT_ID` (Firebase console → Authentication → Sign-in method → Google → Web SDK configuration → Web client ID).
+3. Google Cloud console → Google Auth Platform → Clients → „Web client (auto created by Google Service)“ → Authorized redirect URIs → pridaj `https://spajzly-mcp.<subdoména>.workers.dev/callback`.
+4. Nasadenie a tajný kľúč:
+   ```bash
+   cd mcp
+   npm ci
+   npx wrangler login
+   npm run deploy
+   npx wrangler secret put GOOGLE_CLIENT_SECRET   # Web client secret z kroku 2
+   ```
+5. V Claude: Nastavenia → Konektory → Pridať vlastný konektor → `https://spajzly-mcp.<subdoména>.workers.dev/mcp` → Pripojiť a prihlásiť sa Google účtom z appky.
+
+**Kontroly:** v `mcp/` `npm run typecheck`, `npm test`, `npm run test:emu` (zápisy aj celé OAuth prihlásenie proti emulátorom a ostrým pravidlám).

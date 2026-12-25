@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spajzly-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // nodejs_compat: agents/mcp uses AsyncLocalStorage.
+  // global_fetch_strictly_public: SSRF protection for Client ID Metadata Document fetches.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Created automatically on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Project-specific values (Firebase config, public URL, Google client id) are
+  // not committed: scripts/deploy.mjs reads them from ../.env.local and passes
+  // them as --var. GOOGLE_CLIENT_SECRET is a Worker secret.
+  "vars": {
+    "APP_URL": "https://spajzly.web.app",
+    "ALLOWED_REDIRECT_HOSTS": "claude.ai,claude.com",
+    "TIME_ZONE": "Europe/Bratislava",
+    "WARN_DAYS": "7"
+  },
+  "observability": { "enabled": true }
+}

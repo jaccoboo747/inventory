@@ -1,0 +1,31 @@
+{
+  "name": "spajzly-mcp",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:emu": "cd .. && npx firebase emulators:exec --only auth,firestore --project demo-inventar \"cd mcp && npx vitest run --project emulator\"",
+    "deploy": "node scripts/deploy.mjs",
+    "types": "wrangler types"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "agents": "0.38.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261217.1": true,
+    "core-js-pure": false
+  }
+}

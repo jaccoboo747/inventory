@@ -20,6 +20,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,3 +33,14 @@ jobs:
       - run: npm test
       - run: npm run test:rules
       - run: npm run build
+      # Claude connector (Cloudflare Worker)
+      - run: npm ci
+        working-directory: mcp
+      - run: npm run typecheck
+        working-directory: mcp
+      - run: npm test
+        working-directory: mcp
+      - run: npm run test:emu
+        working-directory: mcp
+      - run: npx wrangler deploy --dry-run --outdir ../.wrangler-dry-run
+        working-directory: mcp

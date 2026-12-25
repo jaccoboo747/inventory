@@ -1,0 +1,221 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  addItems,
+  consumeItem,
+  discardItem,
+  findByName,
+  InventoryError,
+  listItems,
+  loadSnapshot,
+  resolveHousehold,
+  searchProducts,
+  type Ctx,
+} from '../src/inventory';
+import { FakeStore, seedHousehold } from './fake-store';
+
+const TODAY = '2026-12-25';
+let store: FakeStore;
+let ctx: Ctx;
+
+beforeEach(() => {
+  store = new FakeStore();
+  seedHousehold(store);
+  ctx = { fs: store, uid: 'u1', email: 'a@x.sk', today: TODAY };
+});
+
+describe('household', () => {
+  it('uses activeHouseholdId', async () => {
+    store.set('users/u1', { activeHouseholdId: 'shared' });
+    store.set('households/shared', { name: 'S' });
+    expect(await resolveHousehold(ctx)).toBe('shared');
+  });
+
+  it('falls back to the uid', async () => {
+    store.docs.delete(store.path('users', 'u1'));
+    expect(await resolveHousehold(ctx)).toBe('u1');
+  });
+
+  it('asks to open the app when no household exists', async () => {
+    store = new FakeStore();
+    ctx = { ...ctx, fs: store };
+    await expect(resolveHousehold(ctx)).rejects.toThrow(/Otvor najprv appku/);
+  });
+});
+
+describe('findByName', () => {
+  const list = [{ name: 'Chladnička' }, { name: 'Mraznička' }, { name: 'Špajza' }];
+  it('matches diacritics-insensitively', () => {
+    expect(findByName(list, 'chladnicka')?.name).toBe('Chladnička');
+    expect(findByName(list, 'SPAJZA')?.name).toBe('Špajza');
+  });
+  it('accepts a unique prefix or substring, rejects ambiguity', () => {
+    expect(findByName(list, 'mraz')?.name).toBe('Mraznička');
+    expect(findByName(list, 'nička')).toBeUndefined();
+    expect(findByName(list, '')).toBeUndefined();
+  });
+});
+
+describe('listItems', () => {
+  it('lists active items FEFO with Slovak states', async () => {
+    const s = await loadSnapshot(ctx, 'u1');
+    const rows = listItems(s, TODAY, 7);
+    expect(rows.map((r) => r.id)).toEqual(['i-jog2', 'i-jog1', 'i-spag']);
+    expect(rows[0]).toMatchObject({ product: 'Jogurt biely', location: 'Chladnička', state: 'po dátume', expiry: 'pred 5 dňami' });
+    expect(rows[1]).toMatchObject({ state: 'končí čoskoro', expiry: 'o 2 dni', category: 'Mliečne výrobky' });
+    expect(rows[2]).toMatchObject({ state: 'bez dátumu', brand: 'Barilla' });
+  });
+
+  it('filters by place, category, text and expiry window', async () => {
+    const s = await loadSnapshot(ctx, 'u1');
+    expect(listItems(s, TODAY, 7, { location: 'spajza' }).map((r) => r.id)).toEqual(['i-spag']);
+    expect(listItems(s, TODAY, 7, { category: 'mliecne' }).map((r) => r.id)).toEqual(['i-jog2', 'i-jog1']);
+    expect(listItems(s, TODAY, 7, { query: 'barilla' }).map((r) => r.id)).toEqual(['i-spag']);
+    expect(listItems(s, TODAY, 7, { expiringWithinDays: 0 }).map((r) => r.id)).toEqual(['i-jog2']);
+  });
+
+  it('explains unknown filters', async () => {
+    const s = await loadSnapshot(ctx, 'u1');
+    expect(() => listItems(s, TODAY, 7, { location: 'Garáž' })).toThrow(/Možnosti: Chladnička, Mraznička, Špajza/);
+    expect(() => listItems(s, TODAY, 7, { category: 'Ryby' })).toThrow(InventoryError);
+  });
+});
+
+describe('searchProducts', () => {
+  it('returns catalog products with stock counts', async () => {
+    const s = await loadSnapshot(ctx, 'u1');
+    expect(searchProducts(s, 'jogurt')).toEqual([
+      {
+        id: 'p-jog',
+        name: 'Jogurt biely',
+        category: 'Mliečne výrobky',
+        defaultQuantity: 150,
+        defaultUnit: 'g',
+        defaultLocation: 'Chladnička',
+        packagesInStock: 2,
+      },
+    ]);
+  });
+});
+
+describe('addItems', () => {
+  it('adds packages of a known product with its defaults', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    const [r] = await addItems(ctx, s, [{ name: 'jogurt BIELY', packages: 3, expiresOn: '2027-01-05' }]);
+    expect(r).toMatchObject({ product: 'Jogurt biely', newProduct: false, packages: 3, quantityEach: 150, unit: 'g', location: 'Chladnička' });
+    const added = store.rows('u1', 'items').filter((i) => i.expiresOn === '2027-01-05');
+    expect(added).toHaveLength(3);
+    expect(added[0]).toMatchObject({
+      productId: 'p-jog',
+      quantity: 150,
+      initialQuantity: 150,
+      unit: 'g',
+      locationId: 'loc-00',
+      opened: false,
+      addedOn: TODAY,
+      status: 'active',
+    });
+    expect(typeof added[0]!.updatedAt).toBe('number');
+    const events = store.rows('u1', 'events');
+    expect(events).toHaveLength(3);
+    expect(events[0]).toMatchObject({ type: 'added', productName: 'Jogurt biely', byEmail: 'a@x.sk', quantity: 150 });
+    expect(Object.keys(events[0]!).sort()).toEqual(
+      ['at', 'byEmail', 'itemId', 'productId', 'productName', 'quantity', 'type', 'unit'].sort(),
+    );
+  });
+
+  it('creates a new product once and writes in batches of at most 10', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    const res = await addItems(ctx, s, [
+      { name: 'Kimchi', quantity: 500, unit: 'g', location: 'chladnicka', packages: 4 },
+      { name: 'kimchi', packages: 4, location: 'Chladnička' },
+    ]);
+    expect(res[0]!.newProduct).toBe(true);
+    expect(res[1]!.newProduct).toBe(false);
+    const products = store.rows('u1', 'products').filter((p) => p.name === 'Kimchi');
+    expect(products).toHaveLength(1);
+    expect(products[0]).toMatchObject({ categoryId: 'cat-02', defaultUnit: 'g', defaultQuantity: 500, source: 'manual', defaultLocationId: 'loc-00' });
+    expect(store.commits.every((c) => c.length <= 10)).toBe(true);
+    // An item and its event always travel in the same commit.
+    for (const c of store.commits) {
+      const items = c.filter((w) => w.update.name.includes('/items/')).length;
+      const events = c.filter((w) => w.update.name.includes('/events/')).length;
+      expect(items).toBe(events);
+    }
+    const ids = res.flatMap((r) => r.itemIds);
+    expect(ids).toHaveLength(8);
+    const pids = new Set(ids.map((id) => store.docs.get(store.path('households', 'u1', 'items', id))!.productId));
+    expect(pids.size).toBe(1);
+    expect(store.docs.get(store.path('households', 'u1', 'products', [...pids][0] as string))).toMatchObject({ name: 'Kimchi' });
+  });
+
+  it('validates everything before writing anything', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    await expect(
+      addItems(ctx, s, [
+        { name: 'Jogurt biely' },
+        { name: 'Ryža', location: 'Garáž' },
+      ]),
+    ).rejects.toThrow(/Neznáme miesto „Garáž“/);
+    expect(store.commits).toHaveLength(0);
+  });
+
+  it('asks for a place when the product has no default', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    await expect(addItems(ctx, s, [{ name: 'Špagety' }])).rejects.toThrow(/Kam to uložiť/);
+  });
+
+  it('rejects bad dates and counts', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    await expect(addItems(ctx, s, [{ name: 'Jogurt biely', expiresOn: '2027-02-30' }])).rejects.toThrow(/Neplatný dátum/);
+    await expect(addItems(ctx, s, [{ name: 'Jogurt biely', packages: 21 }])).rejects.toThrow(/1 až 20/);
+    await expect(addItems(ctx, s, [])).rejects.toThrow(/1 až 10/);
+    await expect(addItems(ctx, s, [{ productId: 'nope' }])).rejects.toThrow(/neexistuje/);
+  });
+});
+
+describe('consume and discard', () => {
+  it('consumes part of an item with increment and opens it', async () => {
+    const r = await consumeItem(ctx, 'u1', 'i-spag', 200);
+    expect(r).toEqual({ product: 'Špagety', consumed: 200, remaining: 300, unit: 'g', finished: false });
+    const [itemWrite, eventWrite] = store.commits[0]!;
+    expect(itemWrite!.updateMask?.fieldPaths).toEqual(['opened']);
+    expect(itemWrite!.updateTransforms).toContainEqual({ fieldPath: 'quantity', increment: { integerValue: '-200' } });
+    expect(eventWrite!.currentDocument).toEqual({ exists: false });
+    const item = store.docs.get(store.path('households', 'u1', 'items', 'i-spag'))!;
+    expect(item).toMatchObject({ quantity: 300, opened: true, status: 'active' });
+  });
+
+  it('closes the item at zero and never goes below', async () => {
+    const r = await consumeItem(ctx, 'u1', 'i-jog1', 999);
+    expect(r).toMatchObject({ consumed: 150, remaining: 0, finished: true });
+    const item = store.docs.get(store.path('households', 'u1', 'items', 'i-jog1'))!;
+    expect(item).toMatchObject({ quantity: 0, status: 'consumed' });
+  });
+
+  it('defaults to the whole item and refuses closed items', async () => {
+    await consumeItem(ctx, 'u1', 'i-jog2');
+    await expect(consumeItem(ctx, 'u1', 'i-jog2')).rejects.toThrow(/už bola spotrebovaná/);
+    await expect(consumeItem(ctx, 'u1', 'missing')).rejects.toThrow(/neexistuje/);
+    await expect(consumeItem(ctx, 'u1', 'i-spag', 0)).rejects.toThrow(/väčšie ako 0/);
+  });
+
+  it('handles decimals without float noise', async () => {
+    store.set('households/u1/items/i-milk', {
+      productId: 'p-jog', quantity: 1, initialQuantity: 1, unit: 'l', locationId: 'loc-00',
+      opened: true, addedOn: TODAY, expiresOn: null, status: 'active',
+    });
+    const a = await consumeItem(ctx, 'u1', 'i-milk', 0.1);
+    expect(a.remaining).toBe(0.9);
+    expect(store.commits[0]![0]!.updateTransforms).toContainEqual({
+      fieldPath: 'quantity',
+      increment: { doubleValue: -0.1 },
+    });
+  });
+
+  it('discards an item and logs it', async () => {
+    const r = await discardItem(ctx, 'u1', 'i-jog2');
+    expect(r).toEqual({ product: 'Jogurt biely', quantity: 150, unit: 'g' });
+    expect(store.docs.get(store.path('households', 'u1', 'items', 'i-jog2'))).toMatchObject({ status: 'discarded' });
+    expect(store.rows('u1', 'events')[0]).toMatchObject({ type: 'discarded', itemId: 'i-jog2', quantity: 150 });
+  });
+});
