@@ -40,10 +40,9 @@ export function useWarnDays(): [number, (n: number) => void] {
   return [value, set];
 }
 
-/** Remembered values for quick add (location and package count). */
+/** Remembered value for quick add: the last location. The package count always starts at 1. */
 export interface AddDefaults {
   locationId?: string;
-  packages?: number;
 }
 
 export function getAddDefaults(): AddDefaults {
@@ -51,7 +50,6 @@ export function getAddDefaults(): AddDefaults {
     const v = JSON.parse(read('add-defaults') ?? '{}') as AddDefaults;
     return {
       locationId: typeof v.locationId === 'string' ? v.locationId : undefined,
-      packages: typeof v.packages === 'number' && v.packages >= 1 && v.packages <= 50 ? v.packages : undefined,
     };
   } catch {
     return {};

@@ -227,7 +227,7 @@ Stavy spotreby: po dátume (červená), do N dní vrátane dneška (oranžová),
 6. Zadaj dátum spotreby, počet balení, obsah, jednotku, lokáciu.
 7. **„Uložiť a skenovať ďalší“** vráti kameru.
 
-- Lokácia a počet ostávajú z predchádzajúceho pridania, kým ich nezmením. Ak má produkt vlastné predvolené hodnoty, majú prednosť. Dátum spotreby sa neprenáša.
+- Lokácia ostáva z predchádzajúceho pridania, kým ju nezmením. Počet balení začína vždy na 1 (zmena podľa spätnej väzby). Ak má produkt vlastné predvolené hodnoty, majú prednosť. Dátum spotreby sa neprenáša.
 - Známy produkt: stačí dátum a uložiť.
 - Dátum: rýchle voľby (+7 dní, +1 mesiac, +6 mesiacov, bez dátumu), natívny výber a písanie `DD.MM.RRRR` alebo `MM.RRRR` (posledný deň mesiaca).
 - Domáce výrobky sa pridávajú ručne bez kódu. Ponúkni aj výber z existujúcich produktov.

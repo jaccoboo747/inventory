@@ -81,7 +81,7 @@ export function AddItemForm({
     return candidates.find((id) => id && locations.some((l) => l.id === id)) ?? '';
   };
   const [locationId, setLocationId] = useState(() => pickLocation(initialProduct));
-  const [packages, setPackages] = useState(remembered.packages ?? 1);
+  const [packages, setPackages] = useState(1);
   const [qtyText, setQtyText] = useState(() =>
     formatNumber(initialProduct?.defaultQuantity ?? seedNew?.quantity ?? 1),
   );
@@ -166,7 +166,7 @@ export function AddItemForm({
       opened: false,
       durationMs: performance.now() - openedAt,
     });
-    setAddDefaults({ locationId, packages });
+    setAddDefaults({ locationId });
     onSaved({ next, packages, productName });
   };
 

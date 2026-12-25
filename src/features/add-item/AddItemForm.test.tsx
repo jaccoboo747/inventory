@@ -136,7 +136,7 @@ describe('AddItemForm', () => {
     expect(screen.getByText(/Neplatný dátum/)).toBeInTheDocument();
   });
 
-  it('remembers location and package count for the next add, but not the date', async () => {
+  it('remembers the location for the next add, but not the package count or the date', async () => {
     const first = setup({ seed: { kind: 'existing', product: { ...milk, defaultLocationId: undefined } } });
     await first.user.click(screen.getByRole('button', { name: 'Špajza' }));
     await first.user.click(screen.getByRole('button', { name: 'Viac' }));
@@ -147,11 +147,11 @@ describe('AddItemForm', () => {
     const second = setup({ seed: { kind: 'new', name: 'Ryža', source: 'manual' } });
     await second.user.click(screen.getByRole('button', { name: /Uložiť/ }));
     const input = addStock.mock.calls[1]![1];
-    expect(input).toMatchObject({ locationId: 'loc-03', packages: 2, expiresOn: null });
+    expect(input).toMatchObject({ locationId: 'loc-03', packages: 1, expiresOn: null });
   });
 
   it('product default location wins over the remembered one', async () => {
-    localStorage.setItem('add-defaults', JSON.stringify({ locationId: 'loc-03', packages: 1 }));
+    localStorage.setItem('add-defaults', JSON.stringify({ locationId: 'loc-03' }));
     const { user } = setup({ seed: { kind: 'existing', product: milk } });
     await user.click(screen.getByRole('button', { name: /Uložiť/ }));
     expect(addStock.mock.calls[0]![1].locationId).toBe('loc-01');
