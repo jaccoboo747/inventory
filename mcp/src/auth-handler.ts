@@ -180,8 +180,11 @@ function errorResponse(e: unknown, env: Env): Response {
       status: 503,
     });
   }
-  console.error('auth error', e instanceof Error ? e.message.slice(0, 80) : typeof e);
-  return messagePage('Prihlásenie sa nepodarilo', 'Nastala neočakávaná chyba. Spusti pripojenie v Claude znova.', {
+  const message = e instanceof Error ? e.message : '';
+  console.error('auth error', message.slice(0, 120));
+  // Our own upstream error codes carry no secrets; showing them makes failures diagnosable.
+  const code = /^(google_token|firebase_signin)_[A-Za-z0-9_ :.-]{1,100}$/.test(message) ? ` (kód: ${message})` : '';
+  return messagePage('Prihlásenie sa nepodarilo', `Nastala neočakávaná chyba${code}. Spusti pripojenie v Claude znova.`, {
     status: 500,
   });
 }
