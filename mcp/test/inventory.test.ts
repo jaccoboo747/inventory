@@ -10,9 +10,11 @@ import {
   resolveHousehold,
   searchProducts,
   updateItem,
+  updateProduct,
+  deleteItem,
   type Ctx,
 } from '../src/inventory';
-import { FakeStore, seedHousehold } from './fake-store';
+import { FakeStore, seedHousehold, upd, writeName } from './fake-store';
 
 const TODAY = '2026-12-25';
 let store: FakeStore;
@@ -138,8 +140,8 @@ describe('addItems', () => {
     expect(store.commits.every((c) => c.length <= 10)).toBe(true);
     // An item and its event always travel in the same commit.
     for (const c of store.commits) {
-      const items = c.filter((w) => w.update.name.includes('/items/')).length;
-      const events = c.filter((w) => w.update.name.includes('/events/')).length;
+      const items = c.filter((w) => writeName(w).includes('/items/')).length;
+      const events = c.filter((w) => writeName(w).includes('/events/')).length;
       expect(items).toBe(events);
     }
     const ids = res.flatMap((r) => r.itemIds);
@@ -179,9 +181,9 @@ describe('consume and discard', () => {
     const r = await consumeItem(ctx, 'u1', 'i-spag', 200);
     expect(r).toEqual({ product: 'Špagety', consumed: 200, remaining: 300, unit: 'g', finished: false });
     const [itemWrite, eventWrite] = store.commits[0]!;
-    expect(itemWrite!.updateMask?.fieldPaths).toEqual(['opened']);
-    expect(itemWrite!.updateTransforms).toContainEqual({ fieldPath: 'quantity', increment: { integerValue: '-200' } });
-    expect(eventWrite!.currentDocument).toEqual({ exists: false });
+    expect(upd(itemWrite).updateMask?.fieldPaths).toEqual(['opened']);
+    expect(upd(itemWrite).updateTransforms).toContainEqual({ fieldPath: 'quantity', increment: { integerValue: '-200' } });
+    expect(upd(eventWrite).currentDocument).toEqual({ exists: false });
     const item = store.docs.get(store.path('households', 'u1', 'items', 'i-spag'))!;
     expect(item).toMatchObject({ quantity: 300, opened: true, status: 'active' });
   });
@@ -207,7 +209,7 @@ describe('consume and discard', () => {
     });
     const a = await consumeItem(ctx, 'u1', 'i-milk', 0.1);
     expect(a.remaining).toBe(0.9);
-    expect(store.commits[0]![0]!.updateTransforms).toContainEqual({
+    expect(upd(store.commits[0]![0]).updateTransforms).toContainEqual({
       fieldPath: 'quantity',
       increment: { doubleValue: -0.1 },
     });
@@ -227,7 +229,7 @@ describe('updateItem', () => {
     expect(r).toMatchObject({ product: 'Špagety', location: 'Chladnička', expiresOn: '2027-06-01', opened: true, quantity: 500 });
     expect(r.changed.sort()).toEqual(['expiresOn', 'locationId', 'opened']);
     const [w, ev] = store.commits[0]!;
-    expect(w!.updateMask?.fieldPaths.sort()).toEqual(['expiresOn', 'locationId', 'opened']);
+    expect(upd(w).updateMask?.fieldPaths.sort()).toEqual(['expiresOn', 'locationId', 'opened']);
     expect(store.docs.get(store.path('households', 'u1', 'items', 'i-spag'))).toMatchObject({
       expiresOn: '2027-06-01',
       locationId: 'loc-00',
@@ -235,7 +237,7 @@ describe('updateItem', () => {
       quantity: 500,
       status: 'active',
     });
-    expect(ev!.update.name).toContain('/events/');
+    expect(upd(ev).update.name).toContain('/events/');
     expect(store.rows('u1', 'events')[0]).toMatchObject({ type: 'edited', itemId: 'i-spag', quantity: 500 });
   });
 
@@ -256,6 +258,37 @@ describe('updateItem', () => {
     await expect(updateItem(ctx, 'u1', 'i-spag', { expiresOn: '2027-13-01' })).rejects.toThrow(/Neplatný dátum/);
     await expect(updateItem(ctx, 'u1', 'i-spag', { addedOn: '2030-01-01' })).rejects.toThrow(/dátum pridania/);
     await expect(updateItem(ctx, 'u1', 'i-old', { opened: true })).rejects.toThrow(/už bola spotrebovaná/);
+    expect(store.commits).toHaveLength(0);
+  });
+});
+
+describe('deleteItem', () => {
+  it('deletes the item and logs a deletion, not waste', async () => {
+    const r = await deleteItem(ctx, 'u1', 'i-jog1');
+    expect(r).toEqual({ product: 'Jogurt biely', quantity: 150, unit: 'g' });
+    expect(store.docs.has(store.path('households', 'u1', 'items', 'i-jog1'))).toBe(false);
+    expect(store.rows('u1', 'events')[0]).toMatchObject({ type: 'deleted', itemId: 'i-jog1' });
+    await expect(deleteItem(ctx, 'u1', 'i-jog1')).rejects.toThrow(/neexistuje/);
+  });
+});
+
+describe('updateProduct', () => {
+  it('renames, removes the brand and recategorizes, keeping other fields', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    const r = await updateProduct(ctx, s, 'p-spag', { name: 'Špagety celozrnné', brand: '', category: 'ostatne' });
+    expect(r).toEqual({ id: 'p-spag', name: 'Špagety celozrnné', category: 'Ostatné', changed: ['name', 'brand', 'category'] });
+    const p = store.docs.get(store.path('households', 'u1', 'products', 'p-spag'))!;
+    expect(p).toMatchObject({ name: 'Špagety celozrnné', categoryId: 'cat-02', defaultUnit: 'g', defaultQuantity: 500, source: 'off' });
+    expect(p.brand).toBeUndefined();
+    expect(typeof p.updatedAt).toBe('number');
+  });
+
+  it('refuses duplicates, unknown categories and empty edits', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    await expect(updateProduct(ctx, s, 'p-spag', { name: 'jogurt biely' })).rejects.toThrow(/už existuje/);
+    await expect(updateProduct(ctx, s, 'p-spag', { category: 'Ryby' })).rejects.toThrow(/Neznáma kategória/);
+    await expect(updateProduct(ctx, s, 'p-spag', {})).rejects.toThrow(/nič na zmenu/);
+    await expect(updateProduct(ctx, s, 'nope', { name: 'X' })).rejects.toThrow(/neexistuje/);
     expect(store.commits).toHaveLength(0);
   });
 });

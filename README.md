@@ -102,7 +102,7 @@ Checklist: [src/features/scanner/CHECKLIST.md](src/features/scanner/CHECKLIST.md
 
 Malý server ([MCP](https://modelcontextprotocol.io), Cloudflare Workers, plán Free), cez ktorý Claude vidí a upravuje zásoby: „Čo mi expiruje tento týždeň?“, „Pridaj dva jogurty do chladničky“, „Navrhni večeru z toho, čo mám“. Funguje s Claude Free (1 vlastný konektor), Pro a vyššie, na webe, v desktope aj v mobilnej appke (aj hlasom). Je to jediná výnimka zo zásady „žiadny vlastný backend“.
 
-**Nástroje:** `list_inventory` (filtre miesto, kategória, text, expirácia do N dní), `list_places_and_categories`, `search_products`, `add_items`, `update_item` (dátum, miesto, otvorené, množstvo), `consume_item`, `discard_item`. Zápisy majú rovnaký tvar ako v appke, takže sa objavia v zozname aj v histórii.
+**Nástroje:** `list_inventory` (filtre miesto, kategória, text, expirácia do N dní), `list_places_and_categories`, `search_products`, `add_items`, `update_item` (dátum, miesto, otvorené, množstvo), `update_product` (názov, značka, kategória), `consume_item`, `discard_item`, `delete_item` (omyl, nepočíta sa ako vyhodené). Zápisy majú rovnaký tvar ako v appke, takže sa objavia v zozname aj v histórii.
 
 **Bezpečnosť:**
 - Server nemá žiadne admin práva. Používateľ sa prihlási Googlom, server získa jeho vlastnú Firebase reláciu a Firestore volá s jeho ID tokenom, takže platia tie isté `firestore.rules` (allowlist, členstvo v domácnosti).

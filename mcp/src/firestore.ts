@@ -81,7 +81,14 @@ export interface FieldTransform {
   increment?: Value;
 }
 
-export interface Write {
+export type Write = UpdateWrite | DeleteWrite;
+
+export interface DeleteWrite {
+  delete: string;
+  currentDocument?: { exists: boolean };
+}
+
+export interface UpdateWrite {
   update: { name: string; fields: Fields };
   updateMask?: { fieldPaths: string[] };
   updateTransforms?: FieldTransform[];
@@ -222,14 +229,14 @@ function toDoc(d: { name: string; fields?: Fields }): Doc {
 // ---------- write builders ----------
 
 /** Replaces (or creates) the whole document; `serverTime` fields get request.time. */
-export function setWrite(name: string, data: Record<string, Plain>, serverTime: string[] = []): Write {
-  const w: Write = { update: { name, fields: encodeFields(data) } };
+export function setWrite(name: string, data: Record<string, Plain>, serverTime: string[] = []): UpdateWrite {
+  const w: UpdateWrite = { update: { name, fields: encodeFields(data) } };
   if (serverTime.length) w.updateTransforms = serverTime.map((f) => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' }));
   return w;
 }
 
 /** Creates the document; fails if it already exists. */
-export function createWrite(name: string, data: Record<string, Plain>, serverTime: string[] = []): Write {
+export function createWrite(name: string, data: Record<string, Plain>, serverTime: string[] = []): UpdateWrite {
   return { ...setWrite(name, data, serverTime), currentDocument: { exists: false } };
 }
 
@@ -238,7 +245,7 @@ export function updateWrite(
   name: string,
   data: Record<string, Plain>,
   opts: { serverTime?: string[]; increment?: Record<string, number> } = {},
-): Write {
+): UpdateWrite {
   // An empty mask could be read as "replace the whole document": never send one.
   if (Object.keys(data).length === 0) throw new TypeError('updateWrite needs at least one field');
   const transforms: FieldTransform[] = (opts.serverTime ?? []).map((f) => ({
@@ -248,7 +255,7 @@ export function updateWrite(
   for (const [f, by] of Object.entries(opts.increment ?? {})) {
     transforms.push({ fieldPath: f, increment: encodeValue(by) });
   }
-  const w: Write = {
+  const w: UpdateWrite = {
     update: { name, fields: encodeFields(data) },
     updateMask: { fieldPaths: Object.keys(data) },
     currentDocument: { exists: true },

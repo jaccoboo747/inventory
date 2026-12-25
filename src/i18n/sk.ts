@@ -156,6 +156,8 @@ export const sk = {
     addedOn: 'Pridané dňa',
     opened: 'Otvorené',
     condition: 'Balenie',
+    groupEditHint: (n: number) => `Zmeny platia pre celú skupinu (${n} ×). Pridané balenia budú plné a neotvorené.`,
+    packagesEditHint: 'Pridané balenia budú plné a neotvorené.',
     conditionNew: 'Nové',
     conditionOpened: 'Otvorené',
     save: 'Uložiť',

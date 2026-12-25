@@ -471,6 +471,89 @@ export function updateItem(ctx: Ctx, item: Item, patch: ItemPatch, productName: 
   track(batch.commit());
 }
 
+/**
+ * Edits a group of identical packages ("2 × droždie") and sets how many there
+ * are: `items[0]` is the edited item; extra packages are full unopened copies
+ * ('added'), surplus ones are deleted ('deleted', not counted as waste).
+ */
+export function updateGroup(
+  ctx: Ctx,
+  items: Item[],
+  patch: ItemPatch,
+  productName: string,
+  packages: number,
+): void {
+  const first = items[0];
+  if (!first || !Number.isInteger(packages) || packages < 1) return;
+  const batch = new ChunkedBatch();
+  const keep = items.slice(0, packages);
+  const data: DocumentData = { ...patch, updatedAt: serverTimestamp() };
+  if (patch.quantity !== undefined) data.quantity = roundQty(patch.quantity);
+  if (patch.initialQuantity !== undefined) data.initialQuantity = roundQty(patch.initialQuantity);
+
+  for (const item of keep) {
+    batch.add(2, (b) => {
+      b.update(doc(col(ctx.hid, 'items'), item.id), data);
+      b.set(
+        doc(col(ctx.hid, 'events')),
+        eventData(ctx, 'edited', {
+          itemId: item.id,
+          productId: patch.productId ?? item.productId,
+          productName,
+          quantity: patch.quantity ?? item.quantity,
+          unit: patch.unit ?? item.unit,
+        }),
+      );
+    });
+  }
+
+  for (const item of items.slice(packages)) {
+    batch.add(2, (b) => {
+      b.delete(doc(col(ctx.hid, 'items'), item.id));
+      b.set(
+        doc(col(ctx.hid, 'events')),
+        eventData(ctx, 'deleted', {
+          itemId: item.id,
+          productId: item.productId,
+          productName,
+          quantity: item.quantity,
+          unit: item.unit,
+        }),
+      );
+    });
+  }
+
+  // Extra packages are always full and unopened, even if the edited one is in use.
+  const full = roundQty(patch.initialQuantity ?? first.initialQuantity);
+  const template = {
+    productId: patch.productId ?? first.productId,
+    quantity: full,
+    initialQuantity: full,
+    unit: patch.unit ?? first.unit,
+    locationId: patch.locationId ?? first.locationId,
+    opened: false,
+    addedOn: patch.addedOn ?? first.addedOn,
+    expiresOn: patch.expiresOn !== undefined ? patch.expiresOn : first.expiresOn,
+  };
+  for (let i = items.length; i < packages; i++) {
+    const ref = doc(col(ctx.hid, 'items'));
+    batch.add(2, (b) => {
+      b.set(ref, { ...template, status: 'active', updatedAt: serverTimestamp() });
+      b.set(
+        doc(col(ctx.hid, 'events')),
+        eventData(ctx, 'added', {
+          itemId: ref.id,
+          productId: template.productId,
+          productName,
+          quantity: template.quantity,
+          unit: template.unit,
+        }),
+      );
+    });
+  }
+  track(batch.commit());
+}
+
 export interface UndoToken {
   itemId: string;
   eventId: string;

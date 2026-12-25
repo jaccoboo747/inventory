@@ -2,12 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useToday } from '../../app/hooks';
 import { useStore } from '../../app/store-context';
-import { saveProduct, updateItem } from '../../data/repo';
+import { saveProduct, updateGroup } from '../../data/repo';
+import { groupItems } from '../../domain/grouping';
 import { formatNumber, parseQuantity } from '../../domain/quantity';
 import { UNITS, type Item, type IsoDate, type Product, type Unit } from '../../domain/types';
 import { sk } from '../../i18n/sk';
 import { Button } from '../../ui/Button';
-import { Chip, Select, Switch, TextInput } from '../../ui/Form';
+import { Chip, Select, Stepper, Switch, TextInput } from '../../ui/Form';
 import { Card, EmptyState, Page, Section } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
 import { DateField } from './DateField';
@@ -57,6 +58,13 @@ function EditForm({ item, product }: { item: Item; product?: Product }) {
   const [opened, setOpened] = useState(item.opened);
   const [expiresOn, setExpiresOn] = useState<IsoDate | null>(item.expiresOn);
   const [addedOn, setAddedOn] = useState<IsoDate | null>(item.addedOn || today);
+  // Identical untouched packages shown as one row ("2 × 1 ks"), edited together.
+  const [members] = useState<Item[]>(() => {
+    const group = groupItems(store.items).find((g) => g.items.some((i) => i.id === item.id));
+    const others = (group?.items ?? []).filter((i) => i.id !== item.id);
+    return [item, ...others];
+  });
+  const [packages, setPackages] = useState(members.length);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const submit = (e: FormEvent) => {
@@ -85,9 +93,9 @@ function EditForm({ item, product }: { item: Item; product?: Product }) {
       });
     }
 
-    updateItem(
+    updateGroup(
       store.ctx,
-      item,
+      members,
       {
         quantity: q,
         initialQuantity: Math.max(iq, q),
@@ -98,8 +106,9 @@ function EditForm({ item, product }: { item: Item; product?: Product }) {
         addedOn: addedOn ?? item.addedOn,
       },
       name.trim() || product?.name || sk.common.unknownProduct,
+      packages,
     );
-    toast(sk.add.saved(1));
+    toast(sk.add.saved(packages));
     void navigate(-1);
   };
 
@@ -146,6 +155,12 @@ function EditForm({ item, product }: { item: Item; product?: Product }) {
                   ))}
                 </div>
               </div>
+              <Stepper label={sk.add.packages} value={packages} min={1} max={50} onChange={setPackages} />
+              {(members.length > 1 || packages > members.length) && (
+                <p className={s.hint}>
+                  {members.length > 1 ? sk.add.groupEditHint(members.length) : sk.add.packagesEditHint}
+                </p>
+              )}
               <div className={s.grid3}>
                 <TextInput
                   label={sk.detail.remaining}

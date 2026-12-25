@@ -8,8 +8,10 @@ import { UNITS } from '../../src/domain/types';
 import {
   addItems,
   consumeItem,
+  deleteItem,
   discardItem,
   updateItem,
+  updateProduct,
   InventoryError,
   listItems,
   loadSnapshot,
@@ -203,6 +205,44 @@ export function createServer(env: ToolEnv): McpServer {
       guarded(async () => {
         const hid = await resolveHousehold(ctx);
         return await updateItem(ctx, hid, itemId, patch);
+      }),
+  );
+
+  server.registerTool(
+    'update_product',
+    {
+      title: 'Upraviť produkt',
+      description:
+        'Renames a product, changes its brand or category in the household catalog. Applies to all its items. Get the id from search_products.',
+      inputSchema: z.object({
+        productId: z.string().min(1).max(200),
+        name: z.string().min(1).max(200).optional(),
+        brand: z.string().max(200).optional().describe('Empty string removes the brand.'),
+        category: z.string().max(60).optional().describe('Category name.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ productId, ...patch }) =>
+      guarded(async () => {
+        const hid = await resolveHousehold(ctx);
+        const s = await loadSnapshot(ctx, hid, false);
+        return await updateProduct(ctx, s, productId, patch);
+      }),
+  );
+
+  server.registerTool(
+    'delete_item',
+    {
+      title: 'Zmazať položku',
+      description:
+        'Deletes an item that was added by mistake (wrong product, duplicate). Not for food that was eaten (consume_item) or thrown away (discard_item): deleting does not count as waste in the statistics.',
+      inputSchema: z.object({ itemId: z.string().min(1).max(200).describe('Item id from list_inventory.') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ itemId }) =>
+      guarded(async () => {
+        const hid = await resolveHousehold(ctx);
+        return await deleteItem(ctx, hid, itemId);
       }),
   );
 

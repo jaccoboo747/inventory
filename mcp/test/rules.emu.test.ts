@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { encodeFields, Firestore, FirestoreError, type Plain } from '../src/firestore';
 import { firebaseSignInWithGoogle, refreshFirebaseSession, type IdentityConfig } from '../src/identity';
-import { addItems, consumeItem, discardItem, listItems, loadSnapshot, resolveHousehold, updateItem, type Ctx } from '../src/inventory';
+import { addItems, consumeItem, discardItem, listItems, loadSnapshot, resolveHousehold, updateItem, updateProduct, deleteItem, type Ctx } from '../src/inventory';
 
 const PROJECT = 'demo-inventar';
 const FS = 'http://127.0.0.1:8080';
@@ -142,6 +142,17 @@ describe('connector writes under firestore.rules', () => {
     });
     const edited = (await ctx.fs.list('households', hid, 'events')).filter((e) => e.data.type === 'edited');
     expect(edited).toHaveLength(1);
+  });
+
+  it('updates a product and deletes an item under the rules', async () => {
+    const s = await loadSnapshot(ctx, hid);
+    const r = await updateProduct(ctx, s, 'p-jog', { name: 'Jogurt biely', brand: 'Rajo' });
+    expect(r).toMatchObject({ name: 'Jogurt biely', brand: 'Rajo' });
+    const one = listItems(await loadSnapshot(ctx, hid), TODAY, 7).find((x) => x.product === 'Jogurt biely')!;
+    await deleteItem(ctx, hid, one.id);
+    expect(await adminGet(`households/${hid}/items/${one.id}`)).toBeNull();
+    const types = (await ctx.fs.list('households', hid, 'events')).map((e) => e.data.type);
+    expect(types).toContain('deleted');
   });
 
   it('refreshes the Firebase session', async () => {

@@ -1,4 +1,4 @@
-import { decodeFields, type Doc, type Plain, type Write } from '../src/firestore';
+import { decodeFields, type Doc, type Plain, type UpdateWrite, type Write } from '../src/firestore';
 import type { Store } from '../src/inventory';
 
 /** In-memory stand-in for the Firestore REST client; records commits. */
@@ -37,6 +37,11 @@ export class FakeStore implements Store {
     this.commits.push(writes);
     const now = Date.now();
     for (const w of writes) {
+      if ('delete' in w) {
+        if (w.currentDocument?.exists === true && !this.docs.has(w.delete)) throw new Error(`missing: ${w.delete}`);
+        this.docs.delete(w.delete);
+        continue;
+      }
       const name = w.update.name;
       const exists = this.docs.has(name);
       if (w.currentDocument?.exists === false && exists) throw new Error(`exists: ${name}`);
@@ -101,3 +106,11 @@ export function seedHousehold(store: FakeStore, hid = 'u1'): void {
   store.set(`households/${hid}/items/i-spag`, item('p-spag', 500, 'loc-02', null));
   store.set(`households/${hid}/items/i-old`, { ...item('p-spag', 0, 'loc-02', null), status: 'consumed' });
 }
+
+/** Narrows a recorded write to an update (tests). */
+export function upd(w: Write | undefined): UpdateWrite {
+  if (!w || 'delete' in w) throw new Error('not an update write');
+  return w;
+}
+
+export const writeName = (w: Write) => ('delete' in w ? w.delete : w.update.name);

@@ -7,7 +7,7 @@ import { compareFefo } from '../../src/domain/fefo';
 import { roundQty } from '../../src/domain/quantity';
 import { normalizeText, productMatches } from '../../src/domain/search';
 import { UNITS, type EventType, type IsoDate, type Item, type NamedOrdered, type Product, type Unit } from '../../src/domain/types';
-import { autoId, createWrite, updateWrite, type Doc, type Firestore, type Plain, type Write } from './firestore';
+import { autoId, createWrite, setWrite, updateWrite, type Doc, type Firestore, type Plain, type Write } from './firestore';
 
 /** The part of the Firestore client the inventory needs (faked in unit tests). */
 export type Store = Pick<Firestore, 'path' | 'get' | 'list' | 'whereEqual' | 'commit'>;
@@ -563,6 +563,88 @@ export async function updateItem(ctx: Ctx, hid: string, itemId: string, patch: I
     location: locations.find((l) => l.id === next.locationId)?.name ?? '—',
     expiresOn: next.expiresOn,
     opened: next.opened,
+  };
+}
+
+/** Deletes an item added by mistake; logged as 'deleted', not counted as waste. */
+export async function deleteItem(
+  ctx: Ctx,
+  hid: string,
+  itemId: string,
+): Promise<{ product: string; quantity: number; unit: Unit }> {
+  const d = await ctx.fs.get('households', hid, 'items', itemId);
+  if (!d) throw new InventoryError(`Položka „${itemId}“ neexistuje.`);
+  const item = toItem(d);
+  const p = item.productId ? await ctx.fs.get('households', hid, 'products', item.productId) : null;
+  const productName = p ? toProduct(p).name : '—';
+  await ctx.fs.commit([
+    { delete: hhPath(ctx, hid, 'items', item.id), currentDocument: { exists: true } },
+    eventWrite(ctx, hid, 'deleted', {
+      itemId: item.id,
+      productId: item.productId,
+      productName,
+      quantity: item.quantity,
+      unit: item.unit,
+    }),
+  ]);
+  return { product: productName, quantity: item.quantity, unit: item.unit };
+}
+
+export interface ProductPatch {
+  name?: string;
+  /** Empty string removes the brand. */
+  brand?: string;
+  category?: string;
+}
+
+/** Renames or recategorizes a product; applies to all its items (same as the app). */
+export async function updateProduct(
+  ctx: Ctx,
+  s: Snapshot,
+  productId: string,
+  patch: ProductPatch,
+): Promise<{ id: string; name: string; brand?: string; category: string; changed: string[] }> {
+  const d = await ctx.fs.get('households', s.hid, 'products', productId);
+  if (!d) throw new InventoryError(`Produkt s id „${productId}“ neexistuje.`);
+  const raw = d.data;
+  const current = toProduct(d);
+  const changed: string[] = [];
+  const next: Record<string, Plain> = {};
+  // Keep every stored field the rules allow, rewrite the whole product like the app does.
+  for (const k of ['name', 'categoryId', 'defaultUnit', 'defaultQuantity', 'source', 'brand', 'code', 'defaultLocationId', 'imageUrl']) {
+    const v = raw[k];
+    if (typeof v === 'string' || typeof v === 'number') next[k] = v;
+  }
+  if (patch.name !== undefined) {
+    const name = patch.name.trim().slice(0, 200);
+    if (!name) throw new InventoryError('Názov produktu nemôže byť prázdny.');
+    const clash = [...s.products.values()].find((p) => p.id !== productId && normalizeText(p.name) === normalizeText(name));
+    if (clash) throw new InventoryError(`Produkt „${clash.name}“ už existuje (id ${clash.id}).`);
+    next.name = name;
+    changed.push('name');
+  }
+  if (patch.brand !== undefined) {
+    const brand = patch.brand.trim().slice(0, 200);
+    if (brand) next.brand = brand;
+    else delete next.brand;
+    changed.push('brand');
+  }
+  let categoryName = s.categories.find((c) => c.id === current.categoryId)?.name ?? '—';
+  if (patch.category !== undefined) {
+    const cat = findByName(s.categories, patch.category);
+    if (!cat) throw new InventoryError(`Neznáma kategória „${patch.category}“. Možnosti: ${names(s.categories)}.`);
+    next.categoryId = cat.id;
+    categoryName = cat.name;
+    changed.push('category');
+  }
+  if (changed.length === 0) throw new InventoryError('Nezadal si nič na zmenu.');
+  await ctx.fs.commit([setWrite(hhPath(ctx, s.hid, 'products', productId), next, ['updatedAt'])]);
+  return {
+    id: productId,
+    name: String(next.name),
+    ...(typeof next.brand === 'string' ? { brand: next.brand } : {}),
+    category: categoryName,
+    changed,
   };
 }
 
