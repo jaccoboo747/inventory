@@ -42,10 +42,15 @@ const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.st
 
 function fail(e: unknown) {
   let text = 'Nastala neočakávaná chyba. Skús to znova o chvíľu.';
-  if (e instanceof InventoryError) text = e.message;
-  else if (e instanceof FirestoreError && e.permissionDenied) {
+  if (e instanceof InventoryError) {
+    text = e.message;
+    console.log('tool refused', text.slice(0, 160));
+  } else if (e instanceof FirestoreError && e.permissionDenied) {
     text = 'Prístup zamietnutý: tento účet nemá k údajom prístup (allowlist alebo členstvo v domácnosti).';
-  } else console.error('tool error', e instanceof Error ? e.name : typeof e);
+    console.error('tool denied', e.status, e.code);
+  } else if (e instanceof FirestoreError) {
+    console.error('tool firestore error', e.status, e.code, e.message.slice(0, 160));
+  } else console.error('tool error', e instanceof Error ? `${e.name}: ${e.message.slice(0, 160)}` : typeof e);
   return { content: [{ type: 'text' as const, text }], isError: true };
 }
 

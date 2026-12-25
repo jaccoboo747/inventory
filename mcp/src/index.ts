@@ -46,9 +46,26 @@ async function idTokenFor(env: Env, props: Props): Promise<string> {
   return s.idToken;
 }
 
+/** Logs JSON-RPC method and tool name only (never arguments or tokens). */
+async function logRpc(request: Request): Promise<void> {
+  if (request.method !== 'POST') return;
+  try {
+    const body = (await request.clone().json()) as unknown;
+    for (const m of Array.isArray(body) ? body : [body]) {
+      const msg = m as { method?: unknown; params?: { name?: unknown } };
+      if (typeof msg.method !== 'string') continue;
+      const tool = msg.method === 'tools/call' && typeof msg.params?.name === 'string' ? ` ${msg.params.name.slice(0, 40)}` : '';
+      console.log('rpc', `${msg.method.slice(0, 40)}${tool}`);
+    }
+  } catch {
+    // Not JSON: the MCP handler answers it.
+  }
+}
+
 const mcpApi = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext & { props: Props; auth: OAuthResourceAuth }) {
     const props = ctx.props;
+    await logRpc(request);
     if (!ctx.auth.scope.includes(SCOPE_READ)) return new Response('Forbidden', { status: 403 });
     let idToken: string;
     try {
