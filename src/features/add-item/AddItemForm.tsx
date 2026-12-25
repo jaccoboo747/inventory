@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { getAddDefaults, setAddDefaults } from '../../app/preferences';
 import { addStock, isShareableCode, newProductRef, type ProductInput, type SharedInput } from '../../data/repo';
 import type { Ctx } from '../../data/repo';
+import { categoryFromName } from '../../domain/categorize';
 import { normalizeText, productMatches } from '../../domain/search';
 import { parseQuantity, formatNumber } from '../../domain/quantity';
 import { UNITS, type Category, type IsoDate, type Location, type Product, type Unit } from '../../domain/types';
@@ -70,10 +71,23 @@ export function AddItemForm({
   const [name, setName] = useState(seedNew?.name ?? '');
   const [brand, setBrand] = useState(seedNew?.brand ?? '');
   const [code] = useState(seedNew?.code ?? '');
-  const [categoryId, setCategoryId] = useState(() => {
-    const hint = seedNew?.categoryName ? normalizeText(seedNew.categoryName) : '';
-    return categories.find((c) => hint && normalizeText(c.name) === hint)?.id ?? defaultCategoryId(categories);
-  });
+  const categoryByName = (hint: string | undefined) => {
+    const h = hint ? normalizeText(hint) : '';
+    return h ? categories.find((c) => normalizeText(c.name) === h)?.id : undefined;
+  };
+  // Suggested by the shared catalog or OFF; otherwise guessed from the name and
+  // kept in step with it until the user picks a category.
+  const seedCategory = categoryByName(seedNew?.categoryName);
+  const [categoryId, setCategoryId] = useState(
+    () => seedCategory ?? categoryByName(categoryFromName(seedNew?.name ?? '')) ?? defaultCategoryId(categories),
+  );
+  const [categoryPicked, setCategoryPicked] = useState(seedCategory !== undefined);
+  const changeName = (value: string) => {
+    setName(value);
+    if (!categoryPicked) {
+      setCategoryId(categoryByName(categoryFromName(value)) ?? defaultCategoryId(categories));
+    }
+  };
 
   const initialProduct = seed.kind === 'existing' ? seed.product : undefined;
   const pickLocation = (p?: Product) => {
@@ -225,7 +239,7 @@ export function AddItemForm({
               onFocus={() => setNameFocused(true)}
               onBlur={() => window.setTimeout(() => setNameFocused(false), 150)}
               onChange={(e) => {
-                setName(e.target.value);
+                changeName(e.target.value);
                 if (nameErr) setNameErr(null);
               }}
               hint={!code ? sk.add.homemade : undefined}
@@ -249,7 +263,10 @@ export function AddItemForm({
             <Select
               label={sk.add.category}
               value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setCategoryPicked(true);
+              }}
               options={categories.map((c) => ({ value: c.id, label: c.name }))}
             />
           </div>

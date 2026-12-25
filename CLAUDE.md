@@ -137,7 +137,7 @@ Pravidlá modelu:
 
 **Predvolené lokácie:** Chladnička, Mraznička, Špajza, Kuchynská skrinka, Pivnica, Iné.
 
-**Predvolené kategórie:** Zelenina, Ovocie, Mäso, Mliečne výrobky, Ázijské suroviny, Konzervy, Obilniny a strukoviny, Múka, Cestoviny, Korenie, Omáčky a dochucovadlá, Nápoje, Ostatné.
+**Predvolené kategórie:** Zelenina, Ovocie, Mäso, Mliečne výrobky, Ázijské suroviny, Konzervy, Obilniny a strukoviny, Múka, Cestoviny, Korenie, Oleje, Omáčky a dochucovadlá, Nápoje, Ostatné.
 
 Kategória (čo to je) a lokácia (kde to je) sú nezávislé a dajú sa filtrovať naraz. Pri mazaní použitej kategórie alebo lokácie si vyžiadaj náhradnú.
 
@@ -248,14 +248,14 @@ Stavy spotreby: po dátume (červená), do N dní vrátane dneška (oranžová),
 
 ```
 GET https://world.openfoodfacts.org/api/v2/product/{code}.json
-    ?fields=product_name,product_name_sk,brands,product_quantity,product_quantity_unit,image_front_small_url
+    ?fields=product_name,product_name_sk,brands,product_quantity,product_quantity_unit,image_front_small_url,categories_tags
     &app_name=domaci-inventar&app_version={verzia}
 ```
 
 - Iba čítanie, volaj len pri neznámom kóde. Limit je 15 čítaní produktu za minútu na IP.
 - Timeout 5 s. Nenájdený produkt (`status: 0` alebo 404), chyba siete ani limit nesmú zablokovať pridanie.
 - Názov: `product_name_sk`, inak `product_name`. Všetko sa dá pred uložením upraviť.
-- Kategóriu vyberá používateľ. Dátum spotreby odtiaľ nikdy neber.
+- Kategóriu appka predvyplní podľa `categories_tags` z OFF, inak podľa názvu produktu (zmena podľa spätnej väzby); používateľ ju môže zmeniť. Dátum spotreby odtiaľ nikdy neber.
 - Uveď zdroj (licencia ODbL).
 
 ## 12. PWA, iOS a hosting

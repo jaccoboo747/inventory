@@ -126,6 +126,14 @@ describe('addItems', () => {
     );
   });
 
+  it('guesses the category of a new product from its name', async () => {
+    const s = await loadSnapshot(ctx, 'u1', false);
+    await addItems(ctx, s, [{ name: 'Polotučné mlieko', location: 'Chladnička' }, { name: 'Fusilli', category: 'Ostatné', location: 'Špajza' }]);
+    const byName = (n: string) => store.rows('u1', 'products').find((p) => p.name === n);
+    expect(byName('Polotučné mlieko')).toMatchObject({ categoryId: 'cat-00' });
+    expect(byName('Fusilli')).toMatchObject({ categoryId: 'cat-02' });
+  });
+
   it('creates a new product once and writes in batches of at most 10', async () => {
     const s = await loadSnapshot(ctx, 'u1', false);
     const res = await addItems(ctx, s, [

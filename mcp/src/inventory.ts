@@ -5,6 +5,7 @@
 import { expiryLabel, expiryState } from '../../src/domain/expiry';
 import { compareFefo } from '../../src/domain/fefo';
 import { roundQty } from '../../src/domain/quantity';
+import { categoryFromName } from '../../src/domain/categorize';
 import { normalizeText, productMatches } from '../../src/domain/search';
 import { UNITS, type EventType, type IsoDate, type Item, type NamedOrdered, type Product, type Unit } from '../../src/domain/types';
 import { autoId, createWrite, setWrite, updateWrite, type Doc, type Firestore, type Plain, type Write } from './firestore';
@@ -136,12 +137,16 @@ function resolveLocation(s: Snapshot, query: string): NamedOrdered {
   return loc;
 }
 
-function resolveCategory(s: Snapshot, query: string | undefined): NamedOrdered {
+function resolveCategory(s: Snapshot, query: string | undefined, productName?: string): NamedOrdered {
   if (query) {
     const cat = findByName(s.categories, query);
     if (!cat) throw new InventoryError(`Neznáma kategória „${query}“. Možnosti: ${names(s.categories)}.`);
     return cat;
   }
+  // Same guess as the app's add form.
+  const guess = productName ? categoryFromName(productName) : undefined;
+  const guessed = guess ? findByName(s.categories, guess) : undefined;
+  if (guessed) return guessed;
   const fallback = findByName(s.categories, 'Ostatné') ?? s.categories[s.categories.length - 1];
   if (!fallback) throw new InventoryError('Domácnosť nemá žiadne kategórie.');
   return fallback;
@@ -340,7 +345,7 @@ function planEntry(ctx: Ctx, s: Snapshot, e: AddEntry, created: Map<string, Prod
   let newProduct = false;
   if (!product) {
     const name = e.name!.trim().slice(0, 200);
-    const cat = resolveCategory(s, e.category);
+    const cat = resolveCategory(s, e.category, name);
     const u = e.unit ?? 'ks';
     const q = roundQty(e.quantity ?? 1);
     const loc = e.location ? resolveLocation(s, e.location) : undefined;

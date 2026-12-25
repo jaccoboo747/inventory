@@ -136,7 +136,7 @@ export function createServer(env: ToolEnv): McpServer {
     'add_items',
     {
       title: 'Pridať zásoby',
-      description: `Adds food to the inventory, like the app's add form. Each entry is one product: give productId (from search_products) or a name. An unknown name creates a new product in the catalog (category defaults to "Ostatné"). One item is created per package. Date added is today. Up to ${MAX_ENTRIES} entries.`,
+      description: `Adds food to the inventory, like the app's add form. Each entry is one product: give productId (from search_products) or a name. An unknown name creates a new product in the catalog (without a category it is guessed from the name, else "Ostatné"). One item is created per package. Date added is today. Up to ${MAX_ENTRIES} entries.`,
       inputSchema: z.object({
         entries: z
           .array(

@@ -40,7 +40,7 @@ describe('buildOffUrl', () => {
     const url = buildOffUrl(EAN);
     expect(url).toBe(
       `https://world.openfoodfacts.org/api/v2/product/${EAN}.json` +
-        '?fields=product_name,product_name_sk,brands,product_quantity,product_quantity_unit,image_front_small_url' +
+        '?fields=product_name,product_name_sk,brands,product_quantity,product_quantity_unit,image_front_small_url,categories_tags' +
         '&app_name=domaci-inventar&app_version=0.1.0',
     );
     expect(buildOffUrl('a/b?c')).toContain('/product/a%2Fb%3Fc.json?');
@@ -219,6 +219,12 @@ describe('lookupOpenFoodFacts', () => {
 
 describe('parseOffResponse', () => {
   const parse = (p: Record<string, unknown>) => parseOffResponse(product({ product_name: 'X', ...p }));
+
+  it('keeps only well-formed category tags', () => {
+    const r = parse({ categories_tags: ['en:fats', 'en:olive-oils', 'EN:Bad', '<script>', 42, 'sk:olej'] });
+    expect(r).toEqual({ status: 'found', name: 'X', categoryTags: ['en:fats', 'en:olive-oils', 'sk:olej'] });
+    expect(parse({ categories_tags: 'en:fats' })).toEqual({ status: 'found', name: 'X' });
+  });
 
   it.each([
     [500, 'g', 500, 'g'],

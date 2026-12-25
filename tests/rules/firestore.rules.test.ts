@@ -125,6 +125,7 @@ const DEFAULT_CATEGORIES = [
   'Múka',
   'Cestoviny',
   'Korenie',
+  'Oleje',
   'Omáčky a dochucovadlá',
   'Nápoje',
   'Ostatné',

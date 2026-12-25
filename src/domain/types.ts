@@ -103,7 +103,10 @@ export const DEFAULT_CATEGORIES = [
   'Múka',
   'Cestoviny',
   'Korenie',
+  'Oleje',
   'Omáčky a dochucovadlá',
   'Nápoje',
   'Ostatné',
 ] as const;
+
+export type DefaultCategory = (typeof DEFAULT_CATEGORIES)[number];

@@ -13,6 +13,7 @@ import { EmptyState, Page } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
 import { findProductByCode, findSharedByCode } from '../catalog/catalog';
 import { lookupOpenFoodFacts } from '../catalog/openFoodFacts';
+import { suggestCategory } from '../../domain/categorize';
 import { ConsumeScanPanel } from '../inventory/ConsumeScanPanel';
 import { Scanner } from '../scanner/Scanner';
 import { preloadDetector } from '../scanner/zxing';
@@ -118,6 +119,7 @@ export default function ScanPage() {
           quantity: r.quantity,
           unit: r.unit,
           imageUrl: r.imageUrl,
+          categoryName: suggestCategory({ tags: r.categoryTags, name: r.name }),
           source: 'off',
           notice: { tone: 'ok', text: sk.add.offFound },
         });

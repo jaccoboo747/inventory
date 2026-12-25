@@ -3,7 +3,16 @@
 import type { Unit } from '../../domain/types';
 
 export type OffResult =
-  | { status: 'found'; name: string; brand?: string; quantity?: number; unit?: Unit; imageUrl?: string }
+  | {
+      status: 'found';
+      name: string;
+      brand?: string;
+      quantity?: number;
+      unit?: Unit;
+      imageUrl?: string;
+      /** OFF taxonomy ids like "en:olive-oils", general to specific. */
+      categoryTags?: string[];
+    }
   | { status: 'not_found' }
   | { status: 'error'; reason: 'offline' | 'timeout' | 'rate_limited' | 'network' };
 
@@ -17,7 +26,7 @@ export const OFF_ATTRIBUTION = 'Údaje o produktoch: Open Food Facts (openfoodfa
 
 const API_BASE = 'https://world.openfoodfacts.org/api/v2/product/';
 const FIELDS =
-  'product_name,product_name_sk,brands,product_quantity,product_quantity_unit,image_front_small_url';
+  'product_name,product_name_sk,brands,product_quantity,product_quantity_unit,image_front_small_url,categories_tags';
 const APP_NAME = 'domaci-inventar';
 const APP_VERSION: string =
   typeof import.meta.env.VITE_APP_VERSION === 'string' && import.meta.env.VITE_APP_VERSION !== ''
@@ -32,6 +41,8 @@ export const OFF_RATE_WINDOW_MS = 60_000;
 const MAX_NAME = 200;
 const MAX_BRAND = 200;
 const MAX_URL = 2048;
+const MAX_TAGS = 60;
+const TAG_RE = /^[a-z]{2,3}:[a-z0-9-]{1,80}$/;
 
 /** GTIN-8 / UPC-A / EAN-13 / GTIN-14 digits only. */
 const GTIN_RE = /^(?:\d{8}|\d{12,14})$/;
@@ -121,6 +132,12 @@ function mapQuantity(rawQty: unknown, rawUnit: unknown): { quantity: number; uni
   return quantity > 0 ? { quantity, unit: mapping.unit } : undefined;
 }
 
+function categoryTags(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const tags = v.filter((t): t is string => typeof t === 'string' && TAG_RE.test(t)).slice(0, MAX_TAGS);
+  return tags.length > 0 ? tags : undefined;
+}
+
 export const OFF_IMAGE_HOSTS = ['images.openfoodfacts.org', 'static.openfoodfacts.org'];
 
 function safeImageUrl(v: unknown): string | undefined {
@@ -155,6 +172,8 @@ export function parseOffResponse(json: unknown): OffResult {
   }
   const imageUrl = safeImageUrl(p.image_front_small_url);
   if (imageUrl) result.imageUrl = imageUrl;
+  const tags = categoryTags(p.categories_tags);
+  if (tags) result.categoryTags = tags;
   return result;
 }
 

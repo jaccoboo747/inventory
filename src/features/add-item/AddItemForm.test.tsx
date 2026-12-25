@@ -88,8 +88,8 @@ describe('AddItemForm', () => {
       opened: false,
       product: { id: 'auto-id', name: 'Kyslá kapusta' },
     });
-    // New product defaults to "Ostatné" and remembers the chosen location.
-    expect(input.product.save).toMatchObject({ categoryId: 'cat-11', defaultLocationId: 'loc-03', source: 'manual' });
+    // Category is guessed from the name; the chosen location is remembered.
+    expect(input.product.save).toMatchObject({ categoryId: 'cat-01', defaultLocationId: 'loc-03', source: 'manual' });
     expect(input.product.save.code).toBeUndefined();
     expect(typeof input.durationMs).toBe('number');
     expect(onSaved).toHaveBeenCalledWith({ next: false, packages: 2, productName: 'Kyslá kapusta' });
@@ -114,6 +114,29 @@ describe('AddItemForm', () => {
     const input = addStock.mock.calls[0]![1];
     expect(input.product.id).toBe('gtin_8435409338478');
     expect(input.share).toMatchObject({ code: '8435409338478', name: 'Tamarind', categoryName: 'Zelenina' });
+  });
+
+  it('guesses the category from the name until the user picks one', async () => {
+    const { user } = setup();
+    const name = screen.getByLabelText('Názov');
+    const category = screen.getByLabelText('Kategória');
+    expect(category).toHaveValue('cat-11');
+    await user.type(name, 'Cibuľa');
+    expect(category).toHaveValue('cat-01');
+    await user.clear(name);
+    await user.type(name, 'Droždie');
+    expect(category).toHaveValue('cat-11');
+    await user.selectOptions(category, 'cat-01');
+    await user.clear(name);
+    await user.type(name, 'Čokoláda');
+    expect(category).toHaveValue('cat-01');
+  });
+
+  it('keeps an OFF suggestion when the name is edited', async () => {
+    const { user } = setup({ seed: { kind: 'new', code: '5900000000008', name: 'Rajčiny', categoryName: 'Zelenina', source: 'off' } });
+    expect(screen.getByLabelText('Kategória')).toHaveValue('cat-01');
+    await user.type(screen.getByLabelText('Názov'), ' XYZ');
+    expect(screen.getByLabelText('Kategória')).toHaveValue('cat-01');
   });
 
   it('does not share products without a barcode', async () => {
