@@ -84,3 +84,11 @@
   width: 140px;
   flex: none;
 }
+
+.inviteForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-top: 1px solid var(--border);
+}

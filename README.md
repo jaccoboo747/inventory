@@ -62,6 +62,7 @@ npm run build
    npm run deploy     # build + hosting + pravidlá + indexy
    ```
 8. **Allowlist:** Firestore → Start collection `allowlist` → Document ID = e‑mail **malými písmenami** (napr. `jana.novakova@gmail.com`), bez polí. Pre každého používateľa jeden dokument.
+9. **Spoločná domácnosť:** vlastník v appke otvorí Nastavenia → Členovia → Pozvať e‑mailom a pozvánku pošle cez zdieľanie. Pozvaný musí byť aj v `allowlist` (krok 8). Pri prvom prihlásení sa mu otvorí spoločný inventár; medzi vlastnou a spoločnou domácnosťou sa prepína v Nastaveniach.
 
 Appka beží na `https://<project-id>.web.app`. Prihlásenie a kameru testuj na tejto adrese (kamera potrebuje HTTPS).
 

@@ -4,6 +4,8 @@
 // may never happen while offline. Errors are reported through `onWriteError`.
 
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -250,6 +252,51 @@ export const subscribeSharedCatalog: Sub<SharedProduct> = (cb, err) =>
       ),
     err,
   );
+
+// ---------- households (sharing) ----------
+
+export interface HouseholdInfo {
+  id: string;
+  name: string;
+  ownerId: string;
+  memberEmails: string[];
+}
+
+function toHousehold(id: string, d: DocumentData): HouseholdInfo {
+  return {
+    id,
+    name: typeof d.name === 'string' ? d.name : '',
+    ownerId: typeof d.ownerId === 'string' ? d.ownerId : '',
+    memberEmails: Array.isArray(d.memberEmails) ? d.memberEmails.filter((e): e is string => typeof e === 'string') : [],
+  };
+}
+
+/** Households the user is a member of (own and shared), via array-contains on the own e-mail. */
+export function subscribeMyHouseholds(
+  email: string,
+  cb: (rows: HouseholdInfo[]) => void,
+  onError: (e: unknown) => void,
+): () => void {
+  return onSnapshot(
+    query(collection(getDb(), 'households'), where('memberEmails', 'array-contains', email)),
+    (snap) => cb(snap.docs.map((d) => toHousehold(d.id, d.data()))),
+    onError,
+  );
+}
+
+/** Owner only (enforced by the rules). The e-mail must already be normalized. */
+export function addMember(hid: string, email: string): void {
+  track(updateDoc(doc(getDb(), 'households', hid), { memberEmails: arrayUnion(email) }));
+}
+
+export function removeMember(hid: string, email: string): void {
+  track(updateDoc(doc(getDb(), 'households', hid), { memberEmails: arrayRemove(email) }));
+}
+
+/** Points the user's session to another household; awaited so the session can reload after it. */
+export async function switchHousehold(uid: string, hid: string): Promise<void> {
+  await setDoc(doc(getDb(), 'users', uid), { activeHouseholdId: hid });
+}
 
 // ---------- export ----------
 

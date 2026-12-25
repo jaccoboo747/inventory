@@ -7,6 +7,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { DEFAULT_CATEGORIES, DEFAULT_LOCATIONS } from '../domain/types';
@@ -78,6 +79,19 @@ export async function ensureHousehold(user: AppUser): Promise<HouseholdInit> {
       const batch = writeBatch(db);
       for (const w of writes.slice(i, i + 8)) batch.set(doc(hRef, w.col, w.id), { name: w.name, order: w.order });
       await batch.commit();
+    }
+
+    // First login of someone who was invited: start in the shared household.
+    // The own one stays available in Settings.
+    if (!userSnap.exists()) {
+      const invited = await getDocs(
+        query(collection(db, 'households'), where('memberEmails', 'array-contains', user.email)),
+      );
+      const shared = invited.docs.find((d) => d.id !== hid);
+      if (shared) {
+        await setDoc(userRef, { activeHouseholdId: shared.id });
+        return { status: 'ok', householdId: shared.id, householdName: String(shared.data().name ?? '') };
+      }
     }
 
     await setDoc(userRef, { activeHouseholdId: hid });

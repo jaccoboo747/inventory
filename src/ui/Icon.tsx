@@ -39,6 +39,7 @@ const paths = {
   leaf: 'M5 21c0-9 5-14 15-16-1 10-6 15-15 16Zm0 0 8-8',
   grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  share: 'M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M12 3v12m0-12-4 4m4-4 4 4',
 } as const;
 
 export type IconName = keyof typeof paths;

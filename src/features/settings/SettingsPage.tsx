@@ -17,6 +17,7 @@ import { Icon } from '../../ui/Icon';
 import { Card, Page, Section } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
 import { OFF_ATTRIBUTION } from '../catalog/openFoodFacts';
+import { HouseholdSection } from './HouseholdSection';
 import s from './Settings.module.css';
 
 function download(filename: string, content: string, type: string) {
@@ -102,19 +103,14 @@ export function SettingsPage() {
             </div>
           </div>
           <div className={s.row}>
-            <Icon name="box" />
-            <div className={s.grow}>
-              <p className={s.title}>{sk.settings.household}</p>
-              <p className={s.sub}>{session.householdName}</p>
-            </div>
-          </div>
-          <div className={s.row}>
             <Button variant="secondary" block icon="logout" onClick={() => void signOut()}>
               {sk.auth.signOut}
             </Button>
           </div>
         </Card>
       </Section>
+
+      <HouseholdSection />
 
       <Section title={sk.catalog.title}>
         <Card>
