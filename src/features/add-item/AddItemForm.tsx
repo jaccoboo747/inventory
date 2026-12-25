@@ -7,7 +7,7 @@ import { parseQuantity, formatNumber } from '../../domain/quantity';
 import { UNITS, type Category, type IsoDate, type Location, type Product, type Unit } from '../../domain/types';
 import { sk } from '../../i18n/sk';
 import { Button } from '../../ui/Button';
-import { Chip, Select, Stepper, TextInput } from '../../ui/Form';
+import { Chip, Segmented, Select, Stepper, TextInput } from '../../ui/Form';
 import { Icon } from '../../ui/Icon';
 import { DateField } from './DateField';
 import s from './AddItem.module.css';
@@ -82,6 +82,7 @@ export function AddItemForm({
   };
   const [locationId, setLocationId] = useState(() => pickLocation(initialProduct));
   const [packages, setPackages] = useState(1);
+  const [opened, setOpened] = useState(false);
   const [qtyText, setQtyText] = useState(() =>
     formatNumber(initialProduct?.defaultQuantity ?? seedNew?.quantity ?? 1),
   );
@@ -163,7 +164,7 @@ export function AddItemForm({
       locationId,
       addedOn: today,
       expiresOn,
-      opened: false,
+      opened,
       durationMs: performance.now() - openedAt,
     });
     setAddDefaults({ locationId });
@@ -277,6 +278,19 @@ export function AddItemForm({
             </Chip>
           ))}
         </div>
+      </div>
+
+      <div className={s.dateField}>
+        <span className={s.label}>{sk.add.condition}</span>
+        <Segmented<'new' | 'opened'>
+          label={sk.add.condition}
+          value={opened ? 'opened' : 'new'}
+          onChange={(v) => setOpened(v === 'opened')}
+          options={[
+            { value: 'new', label: sk.add.conditionNew },
+            { value: 'opened', label: sk.add.conditionOpened },
+          ]}
+        />
       </div>
 
       <div className={s.grid3}>

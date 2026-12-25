@@ -150,6 +150,19 @@ describe('AddItemForm', () => {
     expect(input).toMatchObject({ locationId: 'loc-03', packages: 1, expiresOn: null });
   });
 
+  it('adds as new by default and as opened when chosen', async () => {
+    const first = setup({ seed: { kind: 'existing', product: milk } });
+    await first.user.click(screen.getByRole('button', { name: /Uložiť/ }));
+    expect(addStock.mock.calls[0]![1].opened).toBe(false);
+    document.body.innerHTML = '';
+
+    const second = setup({ seed: { kind: 'existing', product: milk } });
+    expect(screen.getByRole('radio', { name: 'Nové' })).toHaveAttribute('aria-checked', 'true');
+    await second.user.click(screen.getByRole('radio', { name: 'Otvorené' }));
+    await second.user.click(screen.getByRole('button', { name: /Uložiť/ }));
+    expect(addStock.mock.calls[1]![1].opened).toBe(true);
+  });
+
   it('product default location wins over the remembered one', async () => {
     localStorage.setItem('add-defaults', JSON.stringify({ locationId: 'loc-03' }));
     const { user } = setup({ seed: { kind: 'existing', product: milk } });
