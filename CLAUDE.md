@@ -135,7 +135,7 @@ Pravidlá modelu:
 
 **Predvolené lokácie:** Chladnička, Mraznička, Špajza, Kuchynská skrinka, Pivnica, Iné.
 
-**Predvolené kategórie:** Zelenina, Ovocie, Mäso, Mliečne výrobky, Ázijské suroviny, Konzervy, Obilniny a strukoviny, Koreniny, Omáčky a dochucovadlá, Nápoje, Ostatné.
+**Predvolené kategórie:** Zelenina, Ovocie, Mäso, Mliečne výrobky, Ázijské suroviny, Konzervy, Obilniny a strukoviny, Múka, Cestoviny, Korenie, Omáčky a dochucovadlá, Nápoje, Ostatné.
 
 Kategória (čo to je) a lokácia (kde to je) sú nezávislé a dajú sa filtrovať naraz. Pri mazaní použitej kategórie alebo lokácie si vyžiadaj náhradnú.
 
