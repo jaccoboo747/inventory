@@ -48,7 +48,7 @@ Najväčšie riziko je zdĺhavé pridávanie zásob. Pri každom rozhodnutí upr
 
 Žiadny vlastný backend. Žiadna ťažká UI knižnica.
 
-Výnimka (schválená): voliteľný Claude konektor v `mcp/` (Cloudflare Workers, plán Free). Nemá admin práva, Firestore volá s ID tokenom prihláseného používateľa, takže platia tie isté pravidlá.
+Výnimka (schválená): voliteľný konektor pre Claude a ChatGPT v `mcp/` (Cloudflare Workers, plán Free). Nemá admin práva, Firestore volá s ID tokenom prihláseného používateľa, takže platia tie isté pravidlá.
 
 ## 4. Štruktúra projektu
 

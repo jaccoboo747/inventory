@@ -5,7 +5,7 @@ export const TEST_RESOURCE = 'https://mcp.test/mcp';
 /** `import { env } from 'cloudflare:workers'` resolves here in tests. */
 export const env = {
   MCP_RESOURCE: TEST_RESOURCE,
-  ALLOWED_REDIRECT_HOSTS: 'claude.ai,claude.com',
+  ALLOWED_REDIRECT_HOSTS: 'claude.ai,claude.com,chatgpt.com',
 };
 
 export class WorkerEntrypoint {

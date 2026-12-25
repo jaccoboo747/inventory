@@ -112,7 +112,7 @@ export default new OAuthProvider<Env>({
     const uris = clientMetadata.redirect_uris;
     const env = workerEnv as unknown as Env;
     if (!Array.isArray(uris) || uris.length === 0 || !uris.some((u) => typeof u === 'string' && isAllowedRedirect(env, u))) {
-      return { code: 'invalid_redirect_uri', description: 'Only Claude may connect to this server.', status: 403 };
+      return { code: 'invalid_redirect_uri', description: 'Only Claude or ChatGPT may connect to this server.', status: 403 };
     }
   },
   tokenExchangeCallback: async ({ grantType, props, env }) => {

@@ -12,6 +12,8 @@ const FS = 'http://127.0.0.1:8080';
 const AUTH = 'http://127.0.0.1:9099';
 const ORIGIN = new URL(TEST_RESOURCE).origin;
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
+const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
+const CLAUDE = { name: 'Claude', redirect: REDIRECT };
 
 const env = {
   OAUTH_KV: new MemoryKV(),
@@ -22,7 +24,7 @@ const env = {
   FIREBASE_AUTH_DOMAIN: 'localhost',
   GOOGLE_CLIENT_ID: 'google-cid',
   GOOGLE_CLIENT_SECRET: 'google-secret',
-  ALLOWED_REDIRECT_HOSTS: 'claude.ai,claude.com',
+  ALLOWED_REDIRECT_HOSTS: 'claude.ai,claude.com,chatgpt.com',
   TIME_ZONE: 'Europe/Bratislava',
   FIRESTORE_EMULATOR_ORIGIN: FS,
   AUTH_EMULATOR_ORIGIN: AUTH,
@@ -84,14 +86,14 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-async function connect(email: string, scopes = ['inventory.read', 'inventory.write']) {
+async function connect(email: string, scopes = ['inventory.read', 'inventory.write'], client = CLAUDE) {
   googleEmail = email;
   const jar = new CookieJar();
 
   const reg = await call('/oauth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_name: 'Claude', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' }),
+    body: JSON.stringify({ client_name: client.name, redirect_uris: [client.redirect], token_endpoint_auth_method: 'none' }),
   });
   expect(reg.status).toBe(201);
   const { client_id } = (await reg.json()) as { client_id: string };
@@ -100,7 +102,7 @@ async function connect(email: string, scopes = ['inventory.read', 'inventory.wri
   const q = new URLSearchParams({
     response_type: 'code',
     client_id,
-    redirect_uri: REDIRECT,
+    redirect_uri: client.redirect,
     state: 'st',
     code_challenge: await s256(verifier),
     code_challenge_method: 'S256',
@@ -110,8 +112,8 @@ async function connect(email: string, scopes = ['inventory.read', 'inventory.wri
   const consent = await call(`/authorize?${q}`, { jar });
   expect(consent.status).toBe(200);
   const html = await consent.text();
-  expect(html).toContain('Povoliť Claude prístup');
-  expect(html).toContain('claude.ai');
+  expect(html).toContain(`Povoliť ${client.name} prístup`);
+  expect(html).toContain(new URL(client.redirect).hostname);
   const handle = /name="handle" value="([^"]+)"/.exec(html)![1]!;
 
   const form = new URLSearchParams({ handle, decision: 'approve' });
@@ -129,12 +131,12 @@ async function connect(email: string, scopes = ['inventory.read', 'inventory.wri
 
   // "Google" redirects back; the fake code carries the nonce to the stub.
   const cb = await call(`/callback?state=${g.searchParams.get('state')}&code=c.${g.searchParams.get('nonce')}`, { jar });
-  return { cb, client_id, verifier };
+  return { cb, client_id, verifier, redirect: client.redirect };
 }
 
 type TokenResponse = { access_token: string; refresh_token: string; scope: string; expires_in: number };
 
-async function exchange(cb: Response, client_id: string, verifier: string): Promise<TokenResponse> {
+async function exchange(cb: Response, client_id: string, verifier: string, redirect = REDIRECT): Promise<TokenResponse> {
   const back = new URL(cb.headers.get('Location')!);
   const tok = await call('/oauth/token', {
     method: 'POST',
@@ -142,7 +144,7 @@ async function exchange(cb: Response, client_id: string, verifier: string): Prom
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code: back.searchParams.get('code')!,
-      redirect_uri: REDIRECT,
+      redirect_uri: redirect,
       client_id,
       code_verifier: verifier,
       resource: TEST_RESOURCE,
@@ -201,6 +203,17 @@ describe('connector OAuth flow', () => {
       body: JSON.stringify({ client_name: 'Evil', redirect_uris: ['https://evil.example/cb'] }),
     });
     expect(res.status).toBe(403);
+  });
+
+  it('connects ChatGPT the same way (its OAuth redirect is allowed)', async () => {
+    const { cb, client_id, verifier, redirect } = await connect('me@example.com', ['inventory.read'], {
+      name: 'ChatGPT',
+      redirect: CHATGPT_REDIRECT,
+    });
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get('Location')!.startsWith(CHATGPT_REDIRECT)).toBe(true);
+    const t = await exchange(cb, client_id, verifier, redirect);
+    expect(await toolNames(t.access_token)).toContain('list_inventory');
   });
 
   it('challenges unauthenticated MCP calls', async () => {
@@ -302,6 +315,6 @@ describe('connector OAuth flow', () => {
     });
     const res = await call(`/authorize?${q}`);
     expect(res.status).toBe(403);
-    expect(await res.text()).toContain('iba do Claude');
+    expect(await res.text()).toContain('iba do Claude alebo ChatGPT');
   });
 });

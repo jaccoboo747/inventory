@@ -99,7 +99,7 @@ firestore.rules         bezpečnostné pravidlá (testy v tests/rules)
 
 Checklist: [src/features/scanner/CHECKLIST.md](src/features/scanner/CHECKLIST.md).
 
-## Claude konektor (voliteľný, `mcp/`)
+## Konektor pre Claude a ChatGPT (voliteľný, `mcp/`)
 
 Malý server ([MCP](https://modelcontextprotocol.io), Cloudflare Workers, plán Free), cez ktorý Claude vidí a upravuje zásoby: „Čo mi expiruje tento týždeň?“, „Pridaj dva jogurty do chladničky“, „Navrhni večeru z toho, čo mám“. Funguje s Claude Free (1 vlastný konektor), Pro a vyššie, na webe, v desktope aj v mobilnej appke (aj hlasom). Je to jediná výnimka zo zásady „žiadny vlastný backend“.
 
@@ -107,7 +107,7 @@ Malý server ([MCP](https://modelcontextprotocol.io), Cloudflare Workers, plán 
 
 **Bezpečnosť:**
 - Server nemá žiadne admin práva. Používateľ sa prihlási Googlom, server získa jeho vlastnú Firebase reláciu a Firestore volá s jeho ID tokenom, takže platia tie isté `firestore.rules` (allowlist, členstvo v domácnosti).
-- Tokeny dostane iba Claude: `ALLOWED_REDIRECT_HOSTS` (`claude.ai`, `claude.com`) sa kontroluje pri registrácii klienta aj na súhlasnej stránke.
+- Tokeny dostane iba Claude alebo ChatGPT: `ALLOWED_REDIRECT_HOSTS` (`claude.ai`, `claude.com`, `chatgpt.com`) sa kontroluje pri registrácii klienta aj na súhlasnej stránke.
 - Súhlas sa pýta pre každého klienta zvlášť a je viazaný na prehliadač (knižnica `@cloudflare/workers-oauth-provider`). Používateľ si vyberie čítanie, prípadne aj zápis; bez zápisu Claude nástroje na zápis vôbec nevidí.
 - Firebase relácia je v KV zašifrovaná kľúčom, ktorý má iba držiteľ tokenu. Odobratím konektora v Claude alebo vyradením z allowlistu sa prístup okamžite končí.
 
@@ -124,5 +124,6 @@ Malý server ([MCP](https://modelcontextprotocol.io), Cloudflare Workers, plán 
    npx wrangler secret put GOOGLE_CLIENT_SECRET   # Web client secret z kroku 2
    ```
 5. V Claude: Nastavenia → Konektory → Pridať vlastný konektor → `https://spajzly-mcp.<subdoména>.workers.dev/mcp` → Pripojiť a prihlásiť sa Google účtom z appky.
+6. V ChatGPT (plán s vlastnými MCP servermi): Nastavenia → Aplikácie → Pridať vlastný MCP server (prípadne najprv zapnúť Developer mode) → rovnaká adresa `/mcp`, overenie OAuth → prihlásiť sa Google účtom z appky. Zápisy ChatGPT pred vykonaním potvrdí s používateľom.
 
 **Kontroly:** v `mcp/` `npm run typecheck`, `npm test`, `npm run test:emu` (zápisy aj celé OAuth prihlásenie proti emulátorom a ostrým pravidlám).

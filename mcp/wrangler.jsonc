@@ -15,7 +15,7 @@
   // them as --var. GOOGLE_CLIENT_SECRET is a Worker secret.
   "vars": {
     "APP_URL": "https://spajzly.web.app",
-    "ALLOWED_REDIRECT_HOSTS": "claude.ai,claude.com",
+    "ALLOWED_REDIRECT_HOSTS": "claude.ai,claude.com,chatgpt.com",
     "TIME_ZONE": "Europe/Bratislava",
     "WARN_DAYS": "7"
   },

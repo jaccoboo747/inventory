@@ -39,10 +39,10 @@ export function messagePage(title: string, text: string, opts: { status?: number
 
 export function landingPage(appUrl: string, resource: string): Response {
   return page(
-    'Špajzly pre Claude',
-    `<div class="logo">🥫</div><h1>Špajzly pre Claude</h1>
-<p>Toto je konektor, cez ktorý Claude vidí a upravuje tvoje zásoby v appke <a href="${escapeHtml(appUrl)}">Špajzly</a>.</p>
-<p class="muted">V Claude otvor Nastavenia → Konektory → Pridať vlastný konektor a vlož adresu:</p>
+    'Špajzly pre Claude a ChatGPT',
+    `<div class="logo">🥫</div><h1>Špajzly pre Claude a ChatGPT</h1>
+<p>Toto je konektor, cez ktorý AI asistent vidí a upravuje tvoje zásoby v appke <a href="${escapeHtml(appUrl)}">Špajzly</a>.</p>
+<p class="muted">Claude: Nastavenia → Konektory → Pridať vlastný konektor.<br>ChatGPT: Nastavenia → Aplikácie (Apps) → Pridať vlastný MCP server, overenie OAuth.<br>Vlož adresu:</p>
 <p><code>${escapeHtml(resource)}</code></p>`,
   );
 }

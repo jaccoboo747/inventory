@@ -57,7 +57,7 @@ async function showConsent(request: Request, env: Env): Promise<Response> {
   if (!isAllowedRedirect(env, authRequest.redirectUri)) {
     return messagePage(
       'Neznáma aplikácia',
-      'Tento konektor sa dá pripojiť iba do Claude. Pokus o pripojenie z inej adresy bol zastavený.',
+      'Tento konektor sa dá pripojiť iba do Claude alebo ChatGPT. Pokus o pripojenie z inej adresy bol zastavený.',
       { status: 403 },
     );
   }
@@ -170,7 +170,7 @@ function errorResponse(e: unknown, env: Env): Response {
     if (e.redirectTo && e.redirectUri && isAllowedRedirect(env, e.redirectUri)) {
       return Response.redirect(e.redirectTo, 302);
     }
-    return messagePage('Prihlásenie sa nepodarilo', `${e.description ?? e.code} Spusti pripojenie v Claude znova.`);
+    return messagePage('Prihlásenie sa nepodarilo', `${e.description ?? e.code} Spusti pripojenie znova v Claude alebo ChatGPT.`);
   }
   if (e instanceof CimdFetchError) {
     return messagePage('Neznáma aplikácia', 'Aplikáciu, ktorá žiada prístup, sa nepodarilo overiť.');
@@ -184,7 +184,7 @@ function errorResponse(e: unknown, env: Env): Response {
   console.error('auth error', message.slice(0, 120));
   // Our own upstream error codes carry no secrets; showing them makes failures diagnosable.
   const code = /^(google_token|firebase_signin)_[A-Za-z0-9_ :.-]{1,100}$/.test(message) ? ` (kód: ${message})` : '';
-  return messagePage('Prihlásenie sa nepodarilo', `Nastala neočakávaná chyba${code}. Spusti pripojenie v Claude znova.`, {
+  return messagePage('Prihlásenie sa nepodarilo', `Nastala neočakávaná chyba${code}. Spusti pripojenie znova v Claude alebo ChatGPT.`, {
     status: 500,
   });
 }
