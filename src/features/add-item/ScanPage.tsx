@@ -7,7 +7,7 @@ import { sk } from '../../i18n/sk';
 import { Button } from '../../ui/Button';
 import { Page } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
-import { findProductByCode } from '../catalog/catalog';
+import { findProductByCode, findSharedByCode } from '../catalog/catalog';
 import { lookupOpenFoodFacts } from '../catalog/openFoodFacts';
 import { Scanner } from '../scanner/Scanner';
 import { preloadDetector } from '../scanner/zxing';
@@ -54,6 +54,25 @@ export default function ScanPage() {
       code.kind === 'gtin' && !code.valid ? { tone: 'warn' as const, text: sk.add.invalidCode } : undefined;
     if (code.kind !== 'gtin' || !code.valid) {
       showForm({ kind: 'new', code: code.code, source: 'manual', notice: invalidNotice });
+      return;
+    }
+    const shared = findSharedByCode(code.code, store.sharedById);
+    if (shared) {
+      showForm({
+        kind: 'new',
+        code: code.code,
+        name: shared.name,
+        brand: shared.brand,
+        quantity: shared.defaultQuantity,
+        unit: shared.defaultUnit,
+        imageUrl: shared.imageUrl,
+        categoryName: shared.categoryName,
+        source: 'manual',
+        notice: {
+          tone: 'ok',
+          text: sk.add.sharedFound(shared.updatedByEmail === store.ctx.email ? '' : shared.updatedByEmail.split('@')[0] ?? ''),
+        },
+      });
       return;
     }
     setStep({ kind: 'lookup', code });

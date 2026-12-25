@@ -5,10 +5,11 @@ import {
   subscribeCategories,
   subscribeLocations,
   subscribeProducts,
+  subscribeSharedCatalog,
   type SnapMeta,
   type Sub,
 } from '../data/repo';
-import type { Category, Item, Location, Product } from '../domain/types';
+import type { Category, Item, Location, Product, SharedProduct } from '../domain/types';
 import { sk } from '../i18n/sk';
 import { useReadySession, useSession } from './session-context';
 import { StoreContext, type Store } from './store-context';
@@ -64,6 +65,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const products = useSlice<Product>(subs.products, onError);
   const categories = useSlice<Category>(subs.categories, onError);
   const locations = useSlice<Location>(subs.locations, onError);
+  // The shared catalog is optional: a failure must not lock the user out.
+  const sharedOnError = useMemo(() => (e: unknown) => console.warn('Shared catalog unavailable', e), []);
+  const shared = useSlice<SharedProduct>(subscribeSharedCatalog, sharedOnError);
 
   const value = useMemo<Store>(() => {
     const productsById = new Map(products.rows.map((p) => [p.id, p]));
@@ -79,10 +83,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       productsById,
       categoriesById: new Map(sortedCats.map((c) => [c.id, c])),
       locationsById: new Map(sortedLocs.map((l) => [l.id, l])),
+      shared: shared.rows,
+      sharedById: new Map(shared.rows.map((p) => [p.id, p])),
       hasPendingWrites: items.pending || products.pending || categories.pending || locations.pending,
       productName: (id) => productsById.get(id)?.name ?? sk.common.unknownProduct,
     };
-  }, [hid, session.user.email, items, products, categories, locations]);
+  }, [hid, session.user.email, items, products, categories, locations, shared]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

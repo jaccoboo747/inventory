@@ -920,3 +920,64 @@ describe('membership lifecycle', () => {
     await assertFails(getDocs(collection(dbAs(MEMBER), 'households', HID, 'items')));
   });
 });
+
+// ===================================================================
+
+describe('shared catalog', () => {
+  const entry = (actor: Actor, extra: Record<string, unknown> = {}) => ({
+    name: 'Tamarind',
+    code: '8435409338478',
+    defaultUnit: 'g',
+    defaultQuantity: 400,
+    updatedByEmail: actor.email,
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
+  const ID = 'gtin_8435409338478';
+
+  it('any allowlisted user can create, read, update and delete entries', async () => {
+    const a = dbAs(OWNER);
+    const b = dbAs(FOREIGN); // different household, still allowlisted
+    await assertSucceeds(setDoc(doc(a, 'catalog', ID), entry(OWNER, { brand: 'Thai', categoryName: 'Ázijské suroviny' })));
+    await assertSucceeds(getDoc(doc(b, 'catalog', ID)));
+    await assertSucceeds(getDocs(collection(b, 'catalog')));
+    await assertSucceeds(setDoc(doc(b, 'catalog', ID), entry(FOREIGN, { name: 'Tamarind pasta' })));
+    await assertSucceeds(
+      updateDoc(doc(a, 'catalog', ID), { name: 'Tamarind 2', updatedByEmail: OWNER.email, updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(deleteDoc(doc(b, 'catalog', ID)));
+  });
+
+  it('is closed to users outside the allowlist and to anonymous users', async () => {
+    await admin((db) => setDoc(doc(db, 'catalog', ID), { ...entry(OWNER), updatedAt: Timestamp.now() }));
+    for (const db of [dbAs(OUTSIDER), anonDb()]) {
+      await assertFails(getDoc(doc(db, 'catalog', ID)));
+      await assertFails(getDocs(collection(db, 'catalog')));
+      await assertFails(setDoc(doc(db, 'catalog', 'gtin_96385074'), entry(OUTSIDER, { code: '96385074' })));
+      await assertFails(deleteDoc(doc(db, 'catalog', ID)));
+    }
+  });
+
+  it('validates shape, author and that the id matches the barcode', async () => {
+    const db = dbAs(OWNER);
+    const ref = doc(db, 'catalog', ID);
+    await assertFails(setDoc(ref, entry(OWNER, { updatedByEmail: MEMBER.email })));
+    await assertFails(setDoc(ref, entry(OWNER, { updatedAt: Timestamp.now() })));
+    await assertFails(setDoc(ref, entry(OWNER, { code: '5999076238163' })));
+    await assertFails(setDoc(doc(db, 'catalog', 'txt_aGVsbG8'), entry(OWNER, { code: 'hello' })));
+    await assertFails(setDoc(ref, entry(OWNER, { categoryId: 'cat-01' })));
+    await assertFails(setDoc(ref, entry(OWNER, { defaultUnit: 'kus' })));
+    await assertFails(setDoc(ref, entry(OWNER, { defaultQuantity: 0 })));
+    await assertFails(setDoc(ref, entry(OWNER, { name: '' })));
+    await assertFails(setDoc(ref, entry(OWNER, { imageUrl: 'https://tracker.example.com/p.gif' })));
+    await assertSucceeds(setDoc(ref, entry(OWNER, { imageUrl: 'https://images.openfoodfacts.org/x.jpg' })));
+  });
+
+  it('a household product + items + catalog entry fit in one batch', async () => {
+    const db = dbAs(OWNER);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'households', HID, 'products', ID), product({ code: '8435409338478' }));
+    batch.set(doc(db, 'catalog', ID), entry(OWNER));
+    await assertSucceeds(batch.commit());
+  });
+});

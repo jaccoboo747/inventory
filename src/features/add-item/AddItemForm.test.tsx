@@ -7,6 +7,7 @@ const addStock = vi.fn();
 vi.mock('../../data/repo', () => ({
   addStock: (...args: unknown[]) => addStock(...args),
   newProductRef: (_hid: string, code?: string) => ({ id: code ? `gtin_${code}` : 'auto-id' }),
+  isShareableCode: (c?: string) => !!c && /^\d{8,14}$/.test(c),
 }));
 
 const { AddItemForm } = await import('./AddItemForm');
@@ -102,6 +103,23 @@ describe('AddItemForm', () => {
     expect(input.product).toEqual({ id: milk.id, name: 'Mlieko', save: undefined });
     expect(input).toMatchObject({ unit: 'l', quantityEach: 1, locationId: 'loc-01', expiresOn: '2026-03-31' });
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ next: true }));
+  });
+
+  it('shares a new barcode product and preselects the suggested category', async () => {
+    const { user } = setup({
+      seed: { kind: 'new', code: '8435409338478', name: 'Tamarind', categoryName: 'zelenina', source: 'manual' },
+    });
+    expect(screen.getByLabelText('Kategória')).toHaveValue('cat-01');
+    await user.click(screen.getByRole('button', { name: /Uložiť/ }));
+    const input = addStock.mock.calls[0]![1];
+    expect(input.product.id).toBe('gtin_8435409338478');
+    expect(input.share).toMatchObject({ code: '8435409338478', name: 'Tamarind', categoryName: 'Zelenina' });
+  });
+
+  it('does not share products without a barcode', async () => {
+    const { user } = setup({ seed: { kind: 'new', name: 'Kimchi', source: 'manual' } });
+    await user.click(screen.getByRole('button', { name: /Uložiť/ }));
+    expect(addStock.mock.calls[0]![1].share).toBeUndefined();
   });
 
   it('offers +1 year quick pick', async () => {

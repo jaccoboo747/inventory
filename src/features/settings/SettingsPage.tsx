@@ -126,6 +126,14 @@ export function SettingsPage() {
             </div>
             <Icon name="chevronRight" />
           </Link>
+          <Link to="/shared-catalog" className={s.row} style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Icon name="user" />
+            <div className={s.grow}>
+              <p className={s.title}>{sk.shared.link}</p>
+              <p className={s.sub}>{sk.catalog.count(store.shared.length)}</p>
+            </div>
+            <Icon name="chevronRight" />
+          </Link>
         </Card>
       </Section>
 

@@ -22,6 +22,23 @@ export interface Product {
   source: 'off' | 'manual';
 }
 
+/** Entry of the catalog shared by all allowlisted users (barcode products only). */
+export interface SharedProduct {
+  /** 'gtin_' + code */
+  id: string;
+  name: string;
+  brand?: string;
+  /** GTIN digits */
+  code: string;
+  defaultUnit: Unit;
+  defaultQuantity: number;
+  imageUrl?: string;
+  /** Category name as a hint; households have their own category ids. */
+  categoryName?: string;
+  updatedByEmail: string;
+  updatedAt: number | null;
+}
+
 export type ItemStatus = 'active' | 'consumed' | 'discarded';
 
 export interface Item {

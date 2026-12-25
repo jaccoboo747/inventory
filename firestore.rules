@@ -12,6 +12,7 @@ rules_version = '2';
 //   users/{uid}                 1  (allowlist)
 //   households/{hid}            1  (allowlist)
 //   households/{hid}/<sub>/*    2  (allowlist + household)
+//   catalog/{pid}               1  (allowlist)
 //   batch of N subcollection writes: 2 * N  (limit 20 per request)
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -118,6 +119,32 @@ service cloud.firestore {
                 && d.durationMs is number
                 && d.durationMs >= 0
                 && d.durationMs <= 86400000));
+    }
+
+    // Shared product catalog entry (all allowlisted users, keyed by barcode).
+    function validCatalog(pid, d) {
+      return d.keys().hasAll(['name', 'code', 'defaultUnit', 'defaultQuantity', 'updatedByEmail', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'code', 'defaultUnit', 'defaultQuantity', 'updatedByEmail', 'updatedAt',
+                             'brand', 'imageUrl', 'categoryName'])
+        && isStr(d.name, 1, 200)
+        && d.code is string && d.code.matches('^[0-9]{8,14}$')
+        && pid == 'gtin_' + d.code
+        && isUnit(d.defaultUnit)
+        && d.defaultQuantity is number && d.defaultQuantity > 0 && d.defaultQuantity <= 1000000
+        && d.updatedByEmail == email()
+        && d.updatedAt == request.time
+        && (!('brand' in d) || isStr(d.brand, 1, 200))
+        && (!('categoryName' in d) || isStr(d.categoryName, 1, 60))
+        && (!('imageUrl' in d) || (isStr(d.imageUrl, 0, 2000)
+            && d.imageUrl.matches('^https://(images|static)[.]openfoodfacts[.]org/.*')));
+    }
+
+    // ---------- Shared catalog: readable and editable by every allowlisted user ----------
+
+    match /catalog/{pid} {
+      allow read: if allowed();
+      allow create, update: if allowed() && validCatalog(pid, request.resource.data);
+      allow delete: if allowed();
     }
 
     // ---------- Allowlist: managed manually in the console ----------

@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { getAddDefaults, setAddDefaults } from '../../app/preferences';
-import { addStock, newProductRef, type ProductInput } from '../../data/repo';
+import { addStock, isShareableCode, newProductRef, type ProductInput, type SharedInput } from '../../data/repo';
 import type { Ctx } from '../../data/repo';
 import { normalizeText, productMatches } from '../../domain/search';
 import { parseQuantity, formatNumber } from '../../domain/quantity';
@@ -23,6 +23,8 @@ export type ProductSeed =
       quantity?: number;
       unit?: Unit;
       imageUrl?: string;
+      /** Category suggestion by name (from the shared catalog). */
+      categoryName?: string;
       source: 'off' | 'manual';
       notice?: { tone: 'info' | 'warn' | 'ok'; text: string };
     };
@@ -68,7 +70,10 @@ export function AddItemForm({
   const [name, setName] = useState(seedNew?.name ?? '');
   const [brand, setBrand] = useState(seedNew?.brand ?? '');
   const [code] = useState(seedNew?.code ?? '');
-  const [categoryId, setCategoryId] = useState(() => defaultCategoryId(categories));
+  const [categoryId, setCategoryId] = useState(() => {
+    const hint = seedNew?.categoryName ? normalizeText(seedNew.categoryName) : '';
+    return categories.find((c) => hint && normalizeText(c.name) === hint)?.id ?? defaultCategoryId(categories);
+  });
 
   const initialProduct = seed.kind === 'existing' ? seed.product : undefined;
   const pickLocation = (p?: Product) => {
@@ -117,6 +122,7 @@ export function AddItemForm({
     let productId: string;
     let productName: string;
     let save: ProductInput | undefined;
+    let share: SharedInput | undefined;
     if (existing) {
       productId = existing.id;
       productName = existing.name;
@@ -135,10 +141,22 @@ export function AddItemForm({
         imageUrl: seedNew?.imageUrl,
         source: seedNew?.source ?? 'manual',
       };
+      if (isShareableCode(trimmedCode)) {
+        share = {
+          name: productName,
+          brand: save.brand,
+          code: trimmedCode,
+          defaultUnit: unit,
+          defaultQuantity: qty,
+          imageUrl: seedNew?.imageUrl,
+          categoryName: categories.find((c) => c.id === categoryId)?.name,
+        };
+      }
     }
 
     addStock(ctx, {
       product: { id: productId, name: productName, save },
+      share,
       packages,
       quantityEach: qty,
       unit,
@@ -237,6 +255,12 @@ export function AddItemForm({
           {code && (
             <p className={s.hint}>
               {sk.add.code}: <code>{code}</code>
+              {isShareableCode(code) && (
+                <>
+                  <br />
+                  {sk.add.sharedNote}
+                </>
+              )}
             </p>
           )}
         </>

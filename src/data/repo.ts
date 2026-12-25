@@ -35,6 +35,7 @@ import type {
   Item,
   Location,
   Product,
+  SharedProduct,
   Unit,
 } from '../domain/types';
 import { UNITS } from '../domain/types';
@@ -147,6 +148,21 @@ function toNamed(id: string, d: DocumentData): Category {
   return { id, name: str(d.name), order: num(d.order) };
 }
 
+function toShared(id: string, d: DocumentData): SharedProduct {
+  return {
+    id,
+    name: str(d.name),
+    brand: optStr(d.brand),
+    code: str(d.code),
+    defaultUnit: unit(d.defaultUnit),
+    defaultQuantity: num(d.defaultQuantity, 1),
+    imageUrl: optStr(d.imageUrl),
+    categoryName: optStr(d.categoryName),
+    updatedByEmail: str(d.updatedByEmail),
+    updatedAt: millis(d.updatedAt),
+  };
+}
+
 const EVENT_TYPES: EventType[] = ['added', 'consumed', 'discarded', 'edited', 'deleted'];
 
 function toEvent(id: string, d: DocumentData): InventoryEvent {
@@ -223,6 +239,18 @@ export const subscribeEvents =
       err,
     );
 
+export const subscribeSharedCatalog: Sub<SharedProduct> = (cb, err) =>
+  onSnapshot(
+    collection(getDb(), 'catalog'),
+    { includeMetadataChanges: true },
+    (snap) =>
+      cb(
+        snap.docs.map((d) => toShared(d.id, d.data({ serverTimestamps: 'estimate' }))),
+        { hasPendingWrites: snap.metadata.hasPendingWrites, fromCache: snap.metadata.fromCache },
+      ),
+    err,
+  );
+
 // ---------- export ----------
 
 export async function fetchEverything(hid: string) {
@@ -277,6 +305,57 @@ export function deleteProduct(ctx: Ctx, id: string): void {
   track(deleteDoc(doc(col(ctx.hid, 'products'), id)));
 }
 
+// ---------- shared catalog ----------
+
+/** Only real barcodes go to the shared catalog; QR texts stay private. */
+export function isShareableCode(code: string | undefined): code is string {
+  return !!code && /^\d{8,14}$/.test(code);
+}
+
+export interface SharedInput {
+  name: string;
+  brand?: string;
+  code: string;
+  defaultUnit: Unit;
+  defaultQuantity: number;
+  imageUrl?: string;
+  categoryName?: string;
+}
+
+const OFF_IMAGE = /^https:\/\/(images|static)\.openfoodfacts\.org\//;
+
+function sharedData(ctx: Ctx, p: SharedInput): DocumentData {
+  const d: DocumentData = {
+    name: p.name.trim().slice(0, 200),
+    code: p.code,
+    defaultUnit: p.defaultUnit,
+    defaultQuantity: roundQty(p.defaultQuantity),
+    updatedByEmail: ctx.email,
+    updatedAt: serverTimestamp(),
+  };
+  if (p.brand?.trim()) d.brand = p.brand.trim().slice(0, 200);
+  if (p.categoryName?.trim()) d.categoryName = p.categoryName.trim().slice(0, 60);
+  if (p.imageUrl && OFF_IMAGE.test(p.imageUrl) && p.imageUrl.length <= 2000) d.imageUrl = p.imageUrl;
+  return d;
+}
+
+const sharedRef = (code: string) => doc(getDb(), 'catalog', productIdFromCode(code));
+
+export function saveShared(ctx: Ctx, p: SharedInput): void {
+  track(setDoc(sharedRef(p.code), sharedData(ctx, p)));
+}
+
+export function deleteShared(id: string): void {
+  track(deleteDoc(doc(getDb(), 'catalog', id)));
+}
+
+/** Publishes several household products to the shared catalog. */
+export function shareMany(ctx: Ctx, entries: SharedInput[]): void {
+  const batch = new ChunkedBatch();
+  for (const e of entries) batch.add(1, (b) => b.set(sharedRef(e.code), sharedData(ctx, e)));
+  track(batch.commit());
+}
+
 // ---------- items ----------
 
 function eventData(
@@ -303,6 +382,8 @@ function eventData(
 
 export interface AddStockInput {
   product: { id: string; name: string; save?: ProductInput };
+  /** Also publish the (new) product to the shared catalog. */
+  share?: SharedInput;
   packages: number;
   quantityEach: number;
   unit: Unit;
@@ -319,6 +400,10 @@ export function addStock(ctx: Ctx, input: AddStockInput): string[] {
   const save = input.product.save;
   if (save) {
     batch.add(1, (b) => b.set(doc(col(ctx.hid, 'products'), input.product.id), productData(save)));
+  }
+  const share = input.share;
+  if (share && isShareableCode(share.code)) {
+    batch.add(1, (b) => b.set(sharedRef(share.code), sharedData(ctx, share)));
   }
   const ids: string[] = [];
   const qty = roundQty(input.quantityEach);
