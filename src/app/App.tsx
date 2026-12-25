@@ -14,6 +14,7 @@ import { EditItemPage } from '../features/add-item/EditItemPage';
 import { CategoriesPage } from '../features/categories/CategoriesPage';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { CatalogPage } from '../features/catalog/CatalogPage';
 import { ToastProvider } from '../ui/Toast';
 import { ErrorPage, NotFoundPage } from './ErrorPage';
 import { Layout } from './Layout';
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
       { path: '/categories', element: <CategoriesPage /> },
       { path: '/history', element: <HistoryPage /> },
       { path: '/settings', element: <SettingsPage /> },
+      { path: '/catalog', element: <CatalogPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -68,6 +68,7 @@ export function DateField({
     { label: sk.add.plus7, v: addDays(today, 7) },
     { label: sk.add.plus1m, v: addMonths(today, 1) },
     { label: sk.add.plus6m, v: addMonths(today, 6) },
+    { label: sk.add.plus1y, v: addMonths(today, 12) },
   ];
 
   return (

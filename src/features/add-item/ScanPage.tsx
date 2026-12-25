@@ -106,7 +106,8 @@ export default function ScanPage() {
     >
       {/* Kept mounted while the form is open so the camera resumes instantly. */}
       <div className={s.scanWrap} hidden={!scanning} aria-hidden={!scanning}>
-        <Scanner onDetected={onDetected} paused={!scanning} autoStart={added > 0} />
+        {/* Opening this screen is the user's tap: start the camera right away. */}
+        <Scanner onDetected={onDetected} paused={!scanning} autoStart />
         {added > 0 && <p className={s.scanCounter}>{sk.scan.addedCount(added)}</p>}
       </div>
 

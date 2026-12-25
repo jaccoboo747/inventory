@@ -104,6 +104,13 @@ describe('AddItemForm', () => {
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ next: true }));
   });
 
+  it('offers +1 year quick pick', async () => {
+    const { user } = setup({ seed: { kind: 'existing', product: milk } });
+    await user.click(screen.getByRole('button', { name: '+1 rok' }));
+    await user.click(screen.getByRole('button', { name: /Uložiť/ }));
+    expect(addStock.mock.calls[0]![1].expiresOn).toBe('2027-03-10');
+  });
+
   it('rejects an invalid typed date', async () => {
     const { user } = setup({ seed: { kind: 'existing', product: milk } });
     await user.type(screen.getByLabelText('Spotrebovať do'), '31.02.2026');

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { useToday } from '../../app/hooks';
 import { useWarnDays } from '../../app/preferences';
 import { useReadySession } from '../../app/session-context';
@@ -115,6 +116,19 @@ export function SettingsPage() {
         </Card>
       </Section>
 
+      <Section title={sk.catalog.title}>
+        <Card>
+          <Link to="/catalog" className={s.row} style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Icon name="box" />
+            <div className={s.grow}>
+              <p className={s.title}>{sk.catalog.link}</p>
+              <p className={s.sub}>{sk.catalog.count(store.products.length)}</p>
+            </div>
+            <Icon name="chevronRight" />
+          </Link>
+        </Card>
+      </Section>
+
       <Section title={sk.settings.warnDays}>
         <Card>
           <div className={s.row}>
@@ -161,6 +175,19 @@ export function SettingsPage() {
               {sk.settings.exportCsv}
             </Button>
           </div>
+        </Card>
+      </Section>
+
+      <Section title={sk.settings.camera}>
+        <Card>
+          <div className={s.row}>
+            <Icon name="camera" />
+            <p className={s.sub}>{sk.settings.cameraHelp}</p>
+          </div>
+          <ul className={s.steps}>
+            <li>{sk.settings.cameraIos}</li>
+            <li>{sk.settings.cameraAndroid}</li>
+          </ul>
         </Card>
       </Section>
 
