@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useToday } from '../../app/hooks';
 import { useStore } from '../../app/store-context';
+import { consumeItem, discardItem, undo } from '../../data/repo';
 import type { NormalizedCode } from '../../domain/ean';
+import { formatQuantity } from '../../domain/quantity';
+import type { Item, Product } from '../../domain/types';
 import { sk } from '../../i18n/sk';
 import { Button } from '../../ui/Button';
-import { Page } from '../../ui/Page';
+import { Segmented } from '../../ui/Form';
+import { EmptyState, Page } from '../../ui/Page';
 import { useToast } from '../../ui/toast-context';
 import { findProductByCode, findSharedByCode } from '../catalog/catalog';
 import { lookupOpenFoodFacts } from '../catalog/openFoodFacts';
+import { ConsumeScanPanel } from '../inventory/ConsumeScanPanel';
 import { Scanner } from '../scanner/Scanner';
 import { preloadDetector } from '../scanner/zxing';
 import { AddItemForm, type ProductSeed } from './AddItemForm';
@@ -17,11 +22,17 @@ import s from './AddItem.module.css';
 type Step =
   | { kind: 'scanning' }
   | { kind: 'lookup'; code: NormalizedCode }
-  | { kind: 'form'; seed: ProductSeed; key: number };
+  | { kind: 'form'; seed: ProductSeed; key: number }
+  | { kind: 'consume'; product: Product; key: number }
+  | { kind: 'notHome'; code: NormalizedCode };
+
+type Mode = 'add' | 'consume';
 
 /**
  * Quick mode: scan → local catalog → Open Food Facts → form → "save and scan
  * next" returns to the camera without leaving this screen.
+ * Consume mode (?mode=consume): scan → the product's packages at home (FEFO
+ * first) → how much was used → back to the camera.
  */
 export default function ScanPage() {
   const store = useStore();
@@ -30,6 +41,10 @@ export default function ScanPage() {
   const toast = useToast();
   const [step, setStep] = useState<Step>({ kind: 'scanning' });
   const [added, setAdded] = useState(0);
+  const [consumed, setConsumed] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const mode: Mode = params.get('mode') === 'consume' ? 'consume' : 'add';
+  const setMode = (m: Mode) => setParams(m === 'consume' ? { mode: 'consume' } : {}, { replace: true });
   const formKey = useRef(0);
   const lookupAbort = useRef<AbortController | null>(null);
 
@@ -45,6 +60,20 @@ export default function ScanPage() {
 
   const onDetected = (code: NormalizedCode) => {
     if (step.kind !== 'scanning') return;
+    if (mode === 'consume') {
+      const product = findProductByCode(code.code, store.productsById, store.products);
+      if (product && store.items.some((i) => i.productId === product.id)) {
+        formKey.current += 1;
+        setStep({ kind: 'consume', product, key: formKey.current });
+      } else {
+        setStep({ kind: 'notHome', code });
+      }
+      return;
+    }
+    startAdd(code);
+  };
+
+  const startAdd = (code: NormalizedCode) => {
     const known = findProductByCode(code.code, store.productsById, store.products);
     if (known) {
       showForm({ kind: 'existing', product: known });
@@ -113,6 +142,25 @@ export default function ScanPage() {
 
   const scanning = step.kind === 'scanning';
 
+  const doConsume = (product: Product, item: Item, amount: number) => {
+    const token = consumeItem(store.ctx, item, amount, product.name);
+    if (token) {
+      setConsumed((n) => n + 1);
+      toast(`${sk.detail.consumed(formatQuantity(token.amount, item.unit))}: ${product.name}`, {
+        action: { label: sk.common.undo, onClick: () => undo(store.ctx, token) },
+      });
+    }
+    backToScan();
+  };
+
+  const doDiscard = (product: Product, item: Item) => {
+    const token = discardItem(store.ctx, item, product.name);
+    toast(`${sk.detail.discarded}: ${product.name}`, {
+      action: { label: sk.common.undo, onClick: () => undo(store.ctx, token) },
+    });
+    backToScan();
+  };
+
   return (
     <Page
       title={sk.scan.title}
@@ -125,10 +173,59 @@ export default function ScanPage() {
     >
       {/* Kept mounted while the form is open so the camera resumes instantly. */}
       <div className={s.scanWrap} hidden={!scanning} aria-hidden={!scanning}>
+        <Segmented<Mode>
+          label={sk.scan.mode}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'add', label: sk.scan.modeAdd },
+            { value: 'consume', label: sk.scan.modeConsume },
+          ]}
+        />
         {/* Opening this screen is the user's tap: start the camera right away. */}
         <Scanner onDetected={onDetected} paused={!scanning} autoStart />
         {added > 0 && <p className={s.scanCounter}>{sk.scan.addedCount(added)}</p>}
+        {consumed > 0 && <p className={s.scanCounter}>{sk.scan.consumedCount(consumed)}</p>}
       </div>
+
+      {step.kind === 'consume' && (
+        <div className={s.panel}>
+          <ConsumeScanPanel
+            key={step.key}
+            product={step.product}
+            items={store.items.filter((i) => i.productId === step.product.id)}
+            locationsById={store.locationsById}
+            today={today}
+            onConsume={(item, amount) => doConsume(step.product, item, amount)}
+            onDiscard={(item) => doDiscard(step.product, item)}
+            onCancel={backToScan}
+          />
+        </div>
+      )}
+
+      {step.kind === 'notHome' && (
+        <div className={s.panel}>
+          <EmptyState icon="info" title={sk.scan.notHomeTitle}>
+            <p>{sk.scan.notHomeText}</p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <Button variant="primary" icon="scan" onClick={backToScan}>
+                {sk.scan.scanNext}
+              </Button>
+              <Button
+                variant="secondary"
+                icon="plus"
+                onClick={() => {
+                  const code = step.code;
+                  setMode('add');
+                  startAdd(code);
+                }}
+              >
+                {sk.scan.addInstead}
+              </Button>
+            </div>
+          </EmptyState>
+        </div>
+      )}
 
       {step.kind === 'lookup' && (
         <div className={s.lookup} role="status">

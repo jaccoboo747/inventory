@@ -167,3 +167,13 @@
   color: var(--text-3);
   font-size: 14px;
 }
+.scanConsume {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.packageChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

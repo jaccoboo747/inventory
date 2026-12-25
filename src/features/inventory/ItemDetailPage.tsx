@@ -7,14 +7,14 @@ import { consumeItem, deleteItem, discardItem, undo, updateItem } from '../../da
 import { fmtDate } from '../../ui/format';
 import { expiryLabel, expiryState } from '../../domain/expiry';
 import { groupItems } from '../../domain/grouping';
-import { formatQuantity, parseQuantity, quickAmounts } from '../../domain/quantity';
+import { formatQuantity } from '../../domain/quantity';
 import { sk } from '../../i18n/sk';
 import { Button, IconButton } from '../../ui/Button';
-import { TextInput } from '../../ui/Form';
 import { Icon } from '../../ui/Icon';
 import { Card, EmptyState, ExpiryBadge, Page, Section } from '../../ui/Page';
 import { ConfirmSheet } from '../../ui/Sheet';
 import { useToast } from '../../ui/toast-context';
+import { ConsumeControls } from './ConsumeControls';
 import s from './Detail.module.css';
 
 export function ItemDetailPage() {
@@ -24,9 +24,6 @@ export function ItemDetailPage() {
   const toast = useToast();
   const today = useToday();
   const [warnDays] = useWarnDays();
-  const [customOpen, setCustomOpen] = useState(false);
-  const [custom, setCustom] = useState('');
-  const [customErr, setCustomErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const item = store.items.find((i) => i.id === id);
@@ -57,7 +54,6 @@ export function ItemDetailPage() {
 
   const name = product?.name ?? sk.common.unknownProduct;
   const state = expiryState(item.expiresOn, today, warnDays);
-  const quick = quickAmounts(item.quantity, item.unit);
   const pct = item.initialQuantity > 0 ? Math.max(0, Math.min(100, (item.quantity / item.initialQuantity) * 100)) : 0;
 
   const doConsume = (amount: number) => {
@@ -67,19 +63,7 @@ export function ItemDetailPage() {
     toast(sk.detail.consumed(formatQuantity(token.amount, item.unit)), {
       action: { label: sk.common.undo, onClick: () => undo(store.ctx, token) },
     });
-    setCustomOpen(false);
-    setCustom('');
     if (willEmpty) void navigate('/', { replace: true });
-  };
-
-  const doCustom = () => {
-    const q = parseQuantity(custom);
-    if (q === null || q <= 0) {
-      setCustomErr(sk.add.quantityInvalid);
-      return;
-    }
-    setCustomErr(null);
-    doConsume(Math.min(q, item.quantity));
   };
 
   const doDiscard = () => {
@@ -161,54 +145,7 @@ export function ItemDetailPage() {
 
       <Section title={sk.detail.consume}>
         <p className={s.consumeHelp}>{sk.detail.consumeHelp}</p>
-        <div className={s.quick}>
-          <button type="button" className={[s.quickBtn, s.quickPrimary].join(' ')} onClick={() => doConsume(quick.all)}>
-            {sk.detail.consumeAll}
-            <small>{formatQuantity(quick.all, item.unit)}</small>
-          </button>
-          {quick.half > 0 && quick.half < quick.all && (
-            <button type="button" className={s.quickBtn} onClick={() => doConsume(quick.half)}>
-              {sk.detail.consumeHalf}
-              <small>{formatQuantity(quick.half, item.unit)}</small>
-            </button>
-          )}
-          {quick.one !== null && quick.one < quick.all && (
-            <button type="button" className={s.quickBtn} onClick={() => doConsume(1)}>
-              {sk.detail.consumeOne}
-              <small>{formatQuantity(1, item.unit)}</small>
-            </button>
-          )}
-          <button
-            type="button"
-            className={s.quickBtn}
-            aria-expanded={customOpen}
-            onClick={() => setCustomOpen((v) => !v)}
-          >
-            {sk.detail.consumeCustom}
-            <small>{sk.detail.customHint}</small>
-          </button>
-        </div>
-        {customOpen && (
-          <form
-            className={s.custom}
-            onSubmit={(e) => {
-              e.preventDefault();
-              doCustom();
-            }}
-          >
-            <TextInput
-              label={`${sk.detail.customAmount} (${item.unit})`}
-              inputMode="decimal"
-              autoFocus
-              value={custom}
-              error={customErr}
-              onChange={(e) => setCustom(e.target.value)}
-            />
-            <Button type="submit" variant="primary" style={{ minHeight: 48 }}>
-              {sk.detail.consume}
-            </Button>
-          </form>
-        )}
+        <ConsumeControls key={item.id} item={item} onConsume={doConsume} />
       </Section>
 
       <Section>
