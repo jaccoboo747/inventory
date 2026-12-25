@@ -160,6 +160,7 @@ export function ItemDetailPage() {
       </Card>
 
       <Section title={sk.detail.consume}>
+        <p className={s.consumeHelp}>{sk.detail.consumeHelp}</p>
         <div className={s.quick}>
           <button type="button" className={[s.quickBtn, s.quickPrimary].join(' ')} onClick={() => doConsume(quick.all)}>
             {sk.detail.consumeAll}
