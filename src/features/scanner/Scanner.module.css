@@ -1,0 +1,443 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+/* Camera viewport: always dark, regardless of theme, so the video reads well. */
+.viewport {
+  --scan-ok: #3fd68a;
+  --scan-dim: rgb(0 0 0 / 52%);
+
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: min(62dvh, 560px);
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  background: radial-gradient(120% 90% at 50% 20%, #1f2a24 0%, #0b0f0d 70%);
+  color: #f2f6f3;
+  box-shadow: var(--shadow-2);
+  isolation: isolate;
+}
+
+@media (min-aspect-ratio: 4 / 3) {
+  .viewport {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+.video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.videoHidden {
+  visibility: hidden;
+}
+
+/* Dimmed surroundings with a rounded cut-out frame (wide, barcode-shaped). */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.frame {
+  position: relative;
+  width: min(80%, 340px);
+  aspect-ratio: 1.55;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 100vmax var(--scan-dim);
+  outline: 2px solid rgb(255 255 255 / 22%);
+  outline-offset: -2px;
+  transition:
+    outline-color 0.2s var(--ease),
+    transform 0.25s var(--ease);
+}
+
+.framePaused {
+  --scan-dim: rgb(0 0 0 / 68%);
+}
+
+.frameFlash {
+  outline: 3px solid var(--scan-ok);
+  outline-offset: -3px;
+  transform: scale(1.03);
+  animation: flash 0.6s var(--ease);
+}
+
+@keyframes flash {
+  0% {
+    background: rgb(63 214 138 / 38%);
+  }
+  100% {
+    background: rgb(63 214 138 / 0%);
+  }
+}
+
+.corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border: 0 solid #fff;
+  transition: border-color 0.2s var(--ease);
+}
+
+.frameFlash .corner {
+  border-color: var(--scan-ok);
+}
+
+.cornerTl {
+  top: -2px;
+  left: -2px;
+  border-top-width: 4px;
+  border-left-width: 4px;
+  border-top-left-radius: var(--radius);
+}
+
+.cornerTr {
+  top: -2px;
+  right: -2px;
+  border-top-width: 4px;
+  border-right-width: 4px;
+  border-top-right-radius: var(--radius);
+}
+
+.cornerBl {
+  bottom: -2px;
+  left: -2px;
+  border-bottom-width: 4px;
+  border-left-width: 4px;
+  border-bottom-left-radius: var(--radius);
+}
+
+.cornerBr {
+  right: -2px;
+  bottom: -2px;
+  border-right-width: 4px;
+  border-bottom-width: 4px;
+  border-bottom-right-radius: var(--radius);
+}
+
+.scanline {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 12%;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--scan-ok) 20%, var(--scan-ok) 80%, transparent);
+  box-shadow: 0 0 12px 2px rgb(63 214 138 / 55%);
+  animation: sweep 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes sweep {
+  from {
+    top: 12%;
+  }
+  to {
+    top: 88%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanline {
+    animation: none;
+    top: 50%;
+    opacity: 0.7;
+  }
+
+  .frameFlash {
+    transform: none;
+  }
+}
+
+.torch {
+  position: absolute;
+  top: calc(var(--space-3));
+  right: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition:
+    background 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+
+.torchOn {
+  background: #ffd75e;
+  border-color: #ffd75e;
+  color: #1d1600;
+}
+
+/* Idle / starting / error panels */
+.panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  text-align: center;
+  overflow-y: auto;
+}
+
+.panelOverlay {
+  background: rgb(8 12 10 / 82%);
+}
+
+.panelIcon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  color: #cfe9db;
+}
+
+.panelIcon svg {
+  width: 30px;
+  height: 30px;
+}
+
+.panelIconWarn {
+  background: rgb(255 180 77 / 14%);
+  color: #ffc46e;
+}
+
+.panelTitle {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.panelText {
+  max-width: 34ch;
+  color: rgb(242 246 243 / 78%);
+  font-size: 0.9375rem;
+}
+
+.hints {
+  max-width: 38ch;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-s);
+  background: rgb(255 255 255 / 7%);
+  color: rgb(242 246 243 / 85%);
+  font-size: 0.875rem;
+  text-align: left;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.primaryBtn,
+.secondaryBtn,
+.submitBtn,
+.ghostBtn,
+.manualToggle,
+.kbdToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background 0.15s var(--ease),
+    transform 0.1s var(--ease);
+  touch-action: manipulation;
+}
+
+.primaryBtn:active,
+.secondaryBtn:active,
+.submitBtn:active,
+.manualToggle:active {
+  transform: scale(0.97);
+}
+
+.primaryBtn {
+  min-height: 56px;
+  padding: 0 var(--space-6);
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.0625rem;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.primaryBtn:hover {
+  background: var(--accent-strong);
+}
+
+.secondaryBtn {
+  padding: 0 var(--space-5);
+  border: 1px solid rgb(255 255 255 / 30%);
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgb(255 255 255 / 20%);
+  border-top-color: #fff;
+  border-radius: 999px;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Live status line under the viewport */
+.status {
+  min-height: 1.45em;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.statusWarn {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* Manual entry */
+.manual {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.manualToggle {
+  align-self: center;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+
+.manualToggle:hover {
+  background: var(--surface-2);
+}
+
+.manualForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.manualLabel {
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.manualRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-family: var(--font-num);
+  font-size: 1.0625rem; /* ≥16px avoids iOS zoom on focus */
+  letter-spacing: 0.02em;
+}
+
+.input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.kbdToggle {
+  flex: none;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.manualError {
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.manualActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.ghostBtn {
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.ghostBtn:hover {
+  background: var(--surface-2);
+}
+
+.submitBtn {
+  padding: 0 var(--space-5);
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.submitBtn:hover {
+  background: var(--accent-strong);
+}
+
+@media (max-width: 380px) {
+  .manualActions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

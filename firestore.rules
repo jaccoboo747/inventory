@@ -1,0 +1,197 @@
+rules_version = '2';
+
+// Domáci inventár potravín: Firestore security rules.
+//
+// Access model:
+//   - Only Google-authenticated users with a verified email that is present
+//     in /allowlist/{lowercased email} may touch any data ("allowed()").
+//   - A household is visible to the emails listed in its memberEmails.
+//   - Everything not explicitly matched below is denied.
+//
+// Access-call budget (get/exists), worst case without caching:
+//   users/{uid}                 1  (allowlist)
+//   households/{hid}            1  (allowlist)
+//   households/{hid}/<sub>/*    2  (allowlist + household)
+//   batch of N subcollection writes: 2 * N  (limit 20 per request)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Identity ----------
+
+    function email() {
+      return request.auth.token.email.lower();
+    }
+
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && exists(/databases/$(database)/documents/allowlist/$(email()));
+    }
+
+    function householdPath(hid) {
+      return /databases/$(database)/documents/households/$(hid);
+    }
+
+    function member(hid) {
+      return allowed() && email() in get(householdPath(hid)).data.memberEmails;
+    }
+
+    // ---------- Validation helpers ----------
+
+    function isStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function isUnit(v) {
+      return v in ['ks', 'g', 'kg', 'ml', 'l', 'bal'];
+    }
+
+    function isDate(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function keysExactly(d, keys) {
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys);
+    }
+
+    function validOrdered(d) {
+      return keysExactly(d, ['name', 'order'])
+        && isStr(d.name, 1, 60)
+        && d.order is number;
+    }
+
+    function validProduct(d) {
+      return d.keys().hasAll(['name', 'categoryId', 'defaultUnit', 'defaultQuantity', 'source', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'categoryId', 'defaultUnit', 'defaultQuantity', 'source', 'updatedAt',
+                             'brand', 'code', 'defaultLocationId', 'imageUrl'])
+        && isStr(d.name, 1, 200)
+        && isStr(d.categoryId, 1, 200)
+        && isUnit(d.defaultUnit)
+        && d.defaultQuantity is number
+        && d.defaultQuantity > 0
+        && d.defaultQuantity <= 1000000
+        && d.source in ['off', 'manual']
+        && d.updatedAt == request.time
+        && (!('brand' in d) || isStr(d.brand, 0, 200))
+        && (!('code' in d) || isStr(d.code, 1, 500))
+        && (!('defaultLocationId' in d) || isStr(d.defaultLocationId, 0, 200))
+        && (!('imageUrl' in d) || (isStr(d.imageUrl, 0, 2000) && d.imageUrl.matches('^https://(images|static)[.]openfoodfacts[.]org/.*')));
+    }
+
+    function validItem(d) {
+      return keysExactly(d, ['productId', 'quantity', 'initialQuantity', 'unit', 'locationId', 'opened',
+                             'addedOn', 'expiresOn', 'status', 'updatedAt'])
+        && isStr(d.productId, 1, 1500)
+        && d.quantity is number
+        && d.quantity >= 0
+        && d.quantity <= 1000000
+        && d.initialQuantity is number
+        && d.initialQuantity > 0
+        && d.initialQuantity <= 1000000
+        && isUnit(d.unit)
+        && isStr(d.locationId, 1, 200)
+        && d.opened is bool
+        && isDate(d.addedOn)
+        && (d.expiresOn == null || isDate(d.expiresOn))
+        && d.status in ['active', 'consumed', 'discarded']
+        && d.updatedAt == request.time;
+    }
+
+    function validEvent(d) {
+      return d.keys().hasAll(['type', 'itemId', 'productId', 'productName', 'quantity', 'unit', 'byEmail', 'at'])
+        && d.keys().hasOnly(['type', 'itemId', 'productId', 'productName', 'quantity', 'unit', 'byEmail', 'at',
+                             'durationMs'])
+        && d.type in ['added', 'consumed', 'discarded', 'edited', 'deleted']
+        && isStr(d.itemId, 1, 200)
+        && isStr(d.productId, 1, 1500)
+        && isStr(d.productName, 1, 200)
+        && d.quantity is number
+        && d.quantity >= 0
+        && d.unit is string
+        && isUnit(d.unit)
+        && d.byEmail == email()
+        && d.at == request.time
+        && (!('durationMs' in d)
+            || (d.type == 'added'
+                && d.durationMs is number
+                && d.durationMs >= 0
+                && d.durationMs <= 86400000));
+    }
+
+    // ---------- Allowlist: managed manually in the console ----------
+
+    match /allowlist/{email} {
+      allow read, write: if false;
+    }
+
+    // ---------- Users ----------
+
+    match /users/{uid} {
+      allow read: if allowed() && request.auth.uid == uid;
+      allow create, update: if allowed() && request.auth.uid == uid
+        && keysExactly(request.resource.data, ['activeHouseholdId'])
+        && isStr(request.resource.data.activeHouseholdId, 1, 128);
+      allow delete: if false;
+    }
+
+    // ---------- Households ----------
+
+    match /households/{hid} {
+      // A missing doc is readable only at the caller's own id (first-login check).
+      allow read: if allowed()
+        && (resource == null
+              ? hid == request.auth.uid
+              : email() in resource.data.memberEmails);
+
+      allow create: if allowed()
+        && hid == request.auth.uid
+        && keysExactly(request.resource.data, ['name', 'ownerId', 'memberEmails', 'createdAt'])
+        && isStr(request.resource.data.name, 1, 100)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberEmails == [email()]
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if allowed()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'memberEmails'])
+        && isStr(request.resource.data.name, 1, 100)
+        && request.resource.data.memberEmails is list
+        && request.resource.data.memberEmails.size() <= 20
+        && email() in request.resource.data.memberEmails;
+
+      allow delete: if false;
+
+      match /categories/{id} {
+        allow read, delete: if member(hid);
+        allow create, update: if member(hid) && validOrdered(request.resource.data);
+      }
+
+      match /locations/{id} {
+        allow read, delete: if member(hid);
+        allow create, update: if member(hid) && validOrdered(request.resource.data);
+      }
+
+      match /products/{id} {
+        allow read, delete: if member(hid);
+        allow create, update: if member(hid) && validProduct(request.resource.data);
+      }
+
+      match /items/{id} {
+        allow read, delete: if member(hid);
+        allow create, update: if member(hid) && validItem(request.resource.data);
+      }
+
+      match /events/{id} {
+        allow read: if member(hid);
+        allow create: if member(hid) && validEvent(request.resource.data);
+        // Undo ("Späť"): the author may delete own event within 15 minutes.
+        allow delete: if member(hid)
+          && resource.data.byEmail == email()
+          && request.time < resource.data.at + duration.value(15, 'm');
+        allow update: if false;
+      }
+    }
+  }
+}
