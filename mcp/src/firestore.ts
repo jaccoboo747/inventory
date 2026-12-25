@@ -212,6 +212,37 @@ export class Firestore {
     return res.filter((r) => r.document).map((r) => toDoc(r.document!));
   }
 
+  /**
+   * Newest documents first by a timestamp field, optionally only from `since`
+   * (epoch ms). Range and order on the same field need no composite index.
+   */
+  async recent(
+    parent: string[],
+    collectionId: string,
+    field: string,
+    opts: { since?: number; limit: number },
+  ): Promise<Doc[]> {
+    const structuredQuery: Record<string, unknown> = {
+      from: [{ collectionId }],
+      orderBy: [{ field: { fieldPath: field }, direction: 'DESCENDING' }],
+      limit: opts.limit,
+    };
+    if (opts.since !== undefined) {
+      structuredQuery.where = {
+        fieldFilter: {
+          field: { fieldPath: field },
+          op: 'GREATER_THAN_OR_EQUAL',
+          value: { timestampValue: new Date(opts.since).toISOString() },
+        },
+      };
+    }
+    const res = (await this.call(this.url(this.path(...parent), ':runQuery'), {
+      method: 'POST',
+      body: JSON.stringify({ structuredQuery }),
+    })) as { document?: { name: string; fields?: Fields } }[];
+    return res.filter((r) => r.document).map((r) => toDoc(r.document!));
+  }
+
   /** Atomic commit of up to a handful of writes. */
   async commit(writes: Write[]): Promise<void> {
     if (writes.length === 0) return;

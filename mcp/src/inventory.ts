@@ -8,10 +8,11 @@ import { roundQty } from '../../src/domain/quantity';
 import { categoryFromName } from '../../src/domain/categorize';
 import { normalizeText, productMatches } from '../../src/domain/search';
 import { UNITS, type EventType, type IsoDate, type Item, type NamedOrdered, type Product, type Unit } from '../../src/domain/types';
+import { formatLocalTime } from './env';
 import { autoId, createWrite, setWrite, updateWrite, type Doc, type Firestore, type Plain, type Write } from './firestore';
 
 /** The part of the Firestore client the inventory needs (faked in unit tests). */
-export type Store = Pick<Firestore, 'path' | 'get' | 'list' | 'whereEqual' | 'commit'>;
+export type Store = Pick<Firestore, 'path' | 'get' | 'list' | 'whereEqual' | 'recent' | 'commit'>;
 
 export interface Ctx {
   fs: Store;
@@ -19,6 +20,8 @@ export interface Ctx {
   /** Lowercased; must equal the token's email for event rules. */
   email: string;
   today: IsoDate;
+  /** IANA zone for times shown to and read from the assistant. */
+  timeZone?: string;
 }
 
 /** User-facing failure; the message is shown to the assistant as is. */
@@ -216,6 +219,72 @@ export function listItems(s: Snapshot, today: IsoDate, warnDays: number, f: List
     if (p?.brand) v.brand = p.brand;
     return v;
   });
+}
+
+// ---------- history ----------
+
+export const MAX_HISTORY = 300;
+/** Events scanned when filtering by type (the type filter runs here, not in Firestore). */
+const HISTORY_SCAN = 1000;
+
+const EVENT_SK: Record<EventType, string> = {
+  added: 'pridané',
+  consumed: 'spotrebované',
+  discarded: 'vyhodené',
+  edited: 'upravené',
+  deleted: 'zmazané',
+};
+const EVENT_TYPES = Object.keys(EVENT_SK) as EventType[];
+
+export interface HistoryView {
+  /** Local time "YYYY-MM-DD HH:MM". */
+  at: string;
+  type: EventType;
+  label: string;
+  product: string;
+  quantity: number;
+  unit: Unit;
+  itemId: string;
+  /** The item is still at home (can be changed with update_item etc.). */
+  itemActive: boolean;
+  by: string;
+}
+
+export interface HistoryFilter {
+  /** Epoch ms. */
+  since?: number;
+  type?: EventType;
+  limit?: number;
+}
+
+export async function listHistory(ctx: Ctx, s: Snapshot, f: HistoryFilter = {}): Promise<HistoryView[]> {
+  const limit = Math.max(1, Math.min(MAX_HISTORY, Math.floor(f.limit ?? 100)));
+  const docs = await ctx.fs.recent(['households', s.hid], 'events', 'at', {
+    since: f.since,
+    limit: f.type ? HISTORY_SCAN : limit,
+  });
+  const active = new Set(s.items.map((i) => i.id));
+  const out: HistoryView[] = [];
+  for (const d of docs) {
+    const x = d.data;
+    const type = x.type as EventType;
+    if (!EVENT_TYPES.includes(type) || (f.type && type !== f.type)) continue;
+    if (typeof x.at !== 'number') continue;
+    const itemId = str(x.itemId);
+    out.push({
+      at: formatLocalTime(x.at, ctx.timeZone),
+      type,
+      label: EVENT_SK[type],
+      product: str(x.productName, '—'),
+      quantity: num(x.quantity),
+      unit: unit(x.unit),
+      itemId,
+      itemActive: active.has(itemId),
+      by: str(x.byEmail),
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 export function searchProducts(s: Snapshot, query: string, limit = 25) {

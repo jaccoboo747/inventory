@@ -32,6 +32,18 @@ export class FakeStore implements Store {
     return (await this.list(...parent, collectionId)).filter((d) => d.data[field] === value);
   }
 
+  async recent(
+    parent: string[],
+    collectionId: string,
+    field: string,
+    opts: { since?: number; limit: number },
+  ): Promise<Doc[]> {
+    return (await this.list(...parent, collectionId))
+      .filter((d) => typeof d.data[field] === 'number' && (opts.since === undefined || (d.data[field] as number) >= opts.since))
+      .sort((a, b) => (b.data[field] as number) - (a.data[field] as number))
+      .slice(0, opts.limit);
+  }
+
   async commit(writes: Write[]): Promise<void> {
     if (this.failCommit) throw this.failCommit;
     this.commits.push(writes);

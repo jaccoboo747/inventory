@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAllowedRedirect, todayIn, type Env } from '../src/env';
+import { formatLocalTime, isAllowedRedirect, parseLocalTime, todayIn, type Env } from '../src/env';
 import {
   exchangeGoogleCode,
   googleAuthorizeUrl,
@@ -98,6 +98,24 @@ describe('todayIn', () => {
     const lateUtc = new Date('2026-12-31T23:30:00Z');
     expect(todayIn('Europe/Bratislava', lateUtc)).toBe('2027-01-01');
     expect(todayIn('UTC', lateUtc)).toBe('2026-12-31');
+  });
+});
+
+describe('local time', () => {
+  it('formats and parses Bratislava time across DST', () => {
+    const winter = Date.parse('2026-12-25T07:30:00Z');
+    expect(formatLocalTime(winter, 'Europe/Bratislava')).toBe('2026-12-25 08:30');
+    expect(parseLocalTime('2026-12-25 08:30', 'Europe/Bratislava')).toBe(winter);
+    const summer = Date.parse('2026-07-01T06:00:00Z');
+    expect(formatLocalTime(summer, 'Europe/Bratislava')).toBe('2026-07-01 08:00');
+    expect(parseLocalTime('2026-07-01T08:00', 'Europe/Bratislava')).toBe(summer);
+    expect(parseLocalTime('2026-12-25', 'Europe/Bratislava')).toBe(Date.parse('2026-12-24T23:00:00Z'));
+  });
+
+  it('rejects invalid times', () => {
+    for (const t of ['2026-02-30', '2026-13-01', '2026-12-25 24:00', 'dnes', '25.12.2026']) {
+      expect(parseLocalTime(t, 'Europe/Bratislava')).toBeNull();
+    }
   });
 });
 

@@ -82,7 +82,7 @@ const mcpApi = {
     const warnDays = Math.max(0, Math.min(60, Number(env.WARN_DAYS ?? '7') || 7));
     const handler = createMcpHandler(() =>
       createServer({
-        ctx: { fs, uid: props.uid, email: props.email, today: todayIn(env.TIME_ZONE) },
+        ctx: { fs, uid: props.uid, email: props.email, today: todayIn(env.TIME_ZONE), timeZone: env.TIME_ZONE || undefined },
         warnDays,
         canWrite: ctx.auth.scope.includes(SCOPE_WRITE),
       }),

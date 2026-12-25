@@ -233,7 +233,7 @@ describe('connector OAuth flow', () => {
 
     await seedAppHousehold('me@example.com');
     expect(await toolNames(t.access_token)).toEqual(
-      ['add_items', 'consume_item', 'delete_item', 'discard_item', 'list_inventory', 'list_places_and_categories', 'search_products', 'update_item', 'update_product'],
+      ['add_items', 'consume_item', 'delete_item', 'discard_item', 'list_history', 'list_inventory', 'list_places_and_categories', 'search_products', 'update_item', 'update_product'],
     );
 
     const add = await callTool(t.access_token, 'add_items', {
@@ -250,6 +250,14 @@ describe('connector OAuth flow', () => {
     const used = await callTool(t.access_token, 'consume_item', { itemId: parsed.items[0]!.id, amount: 0.25 });
     expect(JSON.parse(used.result.content![0]!.text)).toMatchObject({ remaining: 0.75, finished: false });
 
+    const hist = await callTool(t.access_token, 'list_history', { type: 'added', since: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+    const h = JSON.parse(hist.result.content![0]!.text) as { count: number; events: { itemId: string; itemActive: boolean; at: string }[] };
+    expect(h.count).toBe(2);
+    expect(h.events.map((e) => e.itemId).sort()).toEqual(parsed.items.map((i) => i.id).sort());
+    expect(h.events.every((e) => e.itemActive && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(e.at))).toBe(true);
+    const badTime = await callTool(t.access_token, 'list_history', { since: '2026-02-30' });
+    expect(badTime.result.isError).toBe(true);
+
     // Invalid input is refused by the schema before reaching Firestore.
     const bad = await callTool(t.access_token, 'add_items', { entries: [{ name: 'X', packages: 500 }] });
     expect(bad.result.isError).toBe(true);
@@ -262,14 +270,14 @@ describe('connector OAuth flow', () => {
     });
     expect(refreshed.status).toBe(200);
     const t2 = (await refreshed.json()) as TokenResponse;
-    expect((await toolNames(t2.access_token)).length).toBe(9);
+    expect((await toolNames(t2.access_token)).length).toBe(10);
   });
 
   it('gives a read-only grant no write tools', async () => {
     const { cb, client_id, verifier } = await connect('me@example.com', ['inventory.read']);
     const t = await exchange(cb, client_id, verifier);
     expect(t.scope).toBe('inventory.read');
-    expect(await toolNames(t.access_token)).toEqual(['list_inventory', 'list_places_and_categories', 'search_products']);
+    expect(await toolNames(t.access_token)).toEqual(['list_history', 'list_inventory', 'list_places_and_categories', 'search_products']);
     // An unregistered tool is a protocol error, not a call.
     const write = await callTool(t.access_token, 'discard_item', { itemId: 'x' });
     expect(write.error ?? write.result?.isError).toBeTruthy();

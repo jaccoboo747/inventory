@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { encodeFields, Firestore, FirestoreError, type Plain } from '../src/firestore';
 import { firebaseSignInWithGoogle, refreshFirebaseSession, type IdentityConfig } from '../src/identity';
-import { addItems, consumeItem, discardItem, listItems, loadSnapshot, resolveHousehold, updateItem, updateProduct, deleteItem, type Ctx } from '../src/inventory';
+import { listHistory, addItems, consumeItem, discardItem, listItems, loadSnapshot, resolveHousehold, updateItem, updateProduct, deleteItem, type Ctx } from '../src/inventory';
 
 const PROJECT = 'demo-inventar';
 const FS = 'http://127.0.0.1:8080';
@@ -106,6 +106,17 @@ describe('connector writes under firestore.rules', () => {
     const events = await ctx.fs.list('households', hid, 'events');
     expect(events).toHaveLength(7);
     expect(events.every((e) => e.data.byEmail === 'me@example.com' && typeof e.data.at === 'number')).toBe(true);
+  });
+
+  it('reads the history newest first, from a time on, under the rules', async () => {
+    const s = await loadSnapshot(ctx, hid);
+    const before = Date.now() - 60_000;
+    const all = await listHistory(ctx, s, { since: before });
+    expect(all.length).toBeGreaterThan(0);
+    const times = all.map((e) => e.at);
+    expect([...times].sort().reverse()).toEqual(times);
+    expect(await listHistory(ctx, s, { since: Date.now() + 3_600_000 })).toEqual([]);
+    await expect(outsider.recent(['households', hid], 'events', 'at', { limit: 5 })).rejects.toMatchObject({ permissionDenied: true });
   });
 
   it('consumes partly (increment), fully, and discards', async () => {

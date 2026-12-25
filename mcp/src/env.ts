@@ -67,6 +67,45 @@ export function isAllowedRedirect(env: Env, uri: string): boolean {
 }
 
 /** Today's date in the household's time zone, 'YYYY-MM-DD'. */
+const DEFAULT_TZ = 'Europe/Bratislava';
+
+function wallClock(ms: number, timeZone: string): { y: number; mo: number; d: number; h: number; mi: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ms));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? '0');
+  return { y: get('year'), mo: get('month'), d: get('day'), h: get('hour'), mi: get('minute') };
+}
+
+/** Epoch ms as local "YYYY-MM-DD HH:MM" in the household's time zone. */
+export function formatLocalTime(ms: number, timeZone = DEFAULT_TZ): string {
+  const w = wallClock(ms, timeZone);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${w.y}-${p(w.mo)}-${p(w.d)} ${p(w.h)}:${p(w.mi)}`;
+}
+
+/** Local "YYYY-MM-DD" or "YYYY-MM-DD HH:MM" (also with "T") in the time zone → epoch ms; null if invalid. */
+export function parseLocalTime(text: string, timeZone = DEFAULT_TZ): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/.exec(text.trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi] = [m[1], m[2], m[3], m[4] ?? '0', m[5] ?? '0'].map(Number) as [number, number, number, number, number];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  const wanted = Date.UTC(y, mo - 1, d, h, mi);
+  if (new Date(wanted).getUTCDate() !== d) return null;
+  const offsetAt = (t: number) => {
+    const w = wallClock(t, timeZone);
+    return Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi) - t;
+  };
+  const first = wanted - offsetAt(wanted);
+  return wanted - offsetAt(first);
+}
+
 export function todayIn(timeZone: string | undefined, now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: timeZone || 'Europe/Bratislava',

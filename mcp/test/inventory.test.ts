@@ -5,6 +5,7 @@ import {
   discardItem,
   findByName,
   InventoryError,
+  listHistory,
   listItems,
   loadSnapshot,
   resolveHousehold,
@@ -80,6 +81,42 @@ describe('listItems', () => {
     const s = await loadSnapshot(ctx, 'u1');
     expect(() => listItems(s, TODAY, 7, { location: 'Garáž' })).toThrow(/Možnosti: Chladnička, Mraznička, Špajza/);
     expect(() => listItems(s, TODAY, 7, { category: 'Ryby' })).toThrow(InventoryError);
+  });
+});
+
+describe('listHistory', () => {
+  const ev = (id: string, type: string, at: string, itemId: string) =>
+    store.set(`households/u1/events/${id}`, {
+      type,
+      itemId,
+      productId: 'p-jog',
+      productName: 'Jogurt biely',
+      quantity: 150,
+      unit: 'g',
+      byEmail: 'a@x.sk',
+      at: Date.parse(at),
+    });
+
+  beforeEach(() => {
+    ev('e1', 'added', '2026-12-24T18:00:00Z', 'gone');
+    ev('e2', 'added', '2026-12-25T07:05:00Z', 'i-jog1');
+    ev('e3', 'consumed', '2026-12-25T07:10:00Z', 'gone');
+    ev('e4', 'added', '2026-12-25T07:20:00Z', 'i-jog2');
+  });
+
+  it('lists newest first with local times and whether the item is still at home', async () => {
+    const s = await loadSnapshot(ctx, 'u1');
+    const h = await listHistory(ctx, s);
+    expect(h.map((e) => e.at)).toEqual(['2026-12-25 08:20', '2026-12-25 08:10', '2026-12-25 08:05', '2026-12-24 19:00']);
+    expect(h[0]).toMatchObject({ type: 'added', label: 'pridané', product: 'Jogurt biely', itemId: 'i-jog2', itemActive: true, by: 'a@x.sk' });
+    expect(h[1]).toMatchObject({ type: 'consumed', itemActive: false });
+  });
+
+  it('filters by type, time and limit', async () => {
+    const s = await loadSnapshot(ctx, 'u1');
+    const since = Date.parse('2026-12-25T07:00:00Z');
+    expect((await listHistory(ctx, s, { type: 'added', since })).map((e) => e.itemId)).toEqual(['i-jog2', 'i-jog1']);
+    expect(await listHistory(ctx, s, { type: 'added', limit: 1 })).toHaveLength(1);
   });
 });
 
