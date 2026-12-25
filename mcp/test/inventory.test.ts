@@ -9,6 +9,7 @@ import {
   loadSnapshot,
   resolveHousehold,
   searchProducts,
+  updateItem,
   type Ctx,
 } from '../src/inventory';
 import { FakeStore, seedHousehold } from './fake-store';
@@ -217,5 +218,44 @@ describe('consume and discard', () => {
     expect(r).toEqual({ product: 'Jogurt biely', quantity: 150, unit: 'g' });
     expect(store.docs.get(store.path('households', 'u1', 'items', 'i-jog2'))).toMatchObject({ status: 'discarded' });
     expect(store.rows('u1', 'events')[0]).toMatchObject({ type: 'discarded', itemId: 'i-jog2', quantity: 150 });
+  });
+});
+
+describe('updateItem', () => {
+  it('changes date, place and opened, and logs an edit', async () => {
+    const r = await updateItem(ctx, 'u1', 'i-spag', { expiresOn: '2027-06-01', location: 'chladnicka', opened: true });
+    expect(r).toMatchObject({ product: 'Špagety', location: 'Chladnička', expiresOn: '2027-06-01', opened: true, quantity: 500 });
+    expect(r.changed.sort()).toEqual(['expiresOn', 'locationId', 'opened']);
+    const [w, ev] = store.commits[0]!;
+    expect(w!.updateMask?.fieldPaths.sort()).toEqual(['expiresOn', 'locationId', 'opened']);
+    expect(store.docs.get(store.path('households', 'u1', 'items', 'i-spag'))).toMatchObject({
+      expiresOn: '2027-06-01',
+      locationId: 'loc-00',
+      opened: true,
+      quantity: 500,
+      status: 'active',
+    });
+    expect(ev!.update.name).toContain('/events/');
+    expect(store.rows('u1', 'events')[0]).toMatchObject({ type: 'edited', itemId: 'i-spag', quantity: 500 });
+  });
+
+  it('removes the date with null and raises the initial amount when needed', async () => {
+    await updateItem(ctx, 'u1', 'i-jog1', { expiresOn: null, quantity: 200 });
+    expect(store.docs.get(store.path('households', 'u1', 'items', 'i-jog1'))).toMatchObject({
+      expiresOn: null,
+      quantity: 200,
+      initialQuantity: 200,
+    });
+    await updateItem(ctx, 'u1', 'i-jog2', { quantity: 100 });
+    expect(store.docs.get(store.path('households', 'u1', 'items', 'i-jog2'))).toMatchObject({ quantity: 100, initialQuantity: 150 });
+  });
+
+  it('refuses empty, invalid and closed edits', async () => {
+    await expect(updateItem(ctx, 'u1', 'i-spag', {})).rejects.toThrow(/nič na zmenu/);
+    await expect(updateItem(ctx, 'u1', 'i-spag', { location: 'Garáž' })).rejects.toThrow(/Neznáme miesto/);
+    await expect(updateItem(ctx, 'u1', 'i-spag', { expiresOn: '2027-13-01' })).rejects.toThrow(/Neplatný dátum/);
+    await expect(updateItem(ctx, 'u1', 'i-spag', { addedOn: '2030-01-01' })).rejects.toThrow(/dátum pridania/);
+    await expect(updateItem(ctx, 'u1', 'i-old', { opened: true })).rejects.toThrow(/už bola spotrebovaná/);
+    expect(store.commits).toHaveLength(0);
   });
 });

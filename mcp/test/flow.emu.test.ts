@@ -233,7 +233,7 @@ describe('connector OAuth flow', () => {
 
     await seedAppHousehold('me@example.com');
     expect(await toolNames(t.access_token)).toEqual(
-      ['add_items', 'consume_item', 'discard_item', 'list_inventory', 'list_places_and_categories', 'search_products'],
+      ['add_items', 'consume_item', 'discard_item', 'list_inventory', 'list_places_and_categories', 'search_products', 'update_item'],
     );
 
     const add = await callTool(t.access_token, 'add_items', {
@@ -262,7 +262,7 @@ describe('connector OAuth flow', () => {
     });
     expect(refreshed.status).toBe(200);
     const t2 = (await refreshed.json()) as TokenResponse;
-    expect((await toolNames(t2.access_token)).length).toBe(6);
+    expect((await toolNames(t2.access_token)).length).toBe(7);
   });
 
   it('gives a read-only grant no write tools', async () => {

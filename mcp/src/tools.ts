@@ -9,6 +9,7 @@ import {
   addItems,
   consumeItem,
   discardItem,
+  updateItem,
   InventoryError,
   listItems,
   loadSnapshot,
@@ -178,6 +179,30 @@ export function createServer(env: ToolEnv): McpServer {
       guarded(async () => {
         const hid = await resolveHousehold(ctx);
         return await consumeItem(ctx, hid, itemId, amount);
+      }),
+  );
+
+  server.registerTool(
+    'update_item',
+    {
+      title: 'Upraviť položku',
+      description:
+        'Edits one item already in stock, like the app\'s edit screen: expiry date (null removes it), date added, place, opened/unopened, remaining quantity or unit. Give only the fields to change. Use consume_item to use food up and discard_item to throw it away.',
+      inputSchema: z.object({
+        itemId: z.string().min(1).max(200).describe('Item id from list_inventory.'),
+        expiresOn: isoDate.nullable().optional().describe('New expiry date YYYY-MM-DD, or null for no date.'),
+        addedOn: isoDate.optional().describe('Corrected date added (not in the future).'),
+        location: z.string().max(60).optional().describe('New place name.'),
+        opened: z.boolean().optional(),
+        quantity: z.number().positive().max(1_000_000).optional().describe('New remaining quantity in the item\'s unit.'),
+        unit: z.enum(UNITS).optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ itemId, ...patch }) =>
+      guarded(async () => {
+        const hid = await resolveHousehold(ctx);
+        return await updateItem(ctx, hid, itemId, patch);
       }),
   );
 

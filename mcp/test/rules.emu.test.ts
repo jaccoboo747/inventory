@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { encodeFields, Firestore, FirestoreError, type Plain } from '../src/firestore';
 import { firebaseSignInWithGoogle, refreshFirebaseSession, type IdentityConfig } from '../src/identity';
-import { addItems, consumeItem, discardItem, listItems, loadSnapshot, resolveHousehold, type Ctx } from '../src/inventory';
+import { addItems, consumeItem, discardItem, listItems, loadSnapshot, resolveHousehold, updateItem, type Ctx } from '../src/inventory';
 
 const PROJECT = 'demo-inventar';
 const FS = 'http://127.0.0.1:8080';
@@ -126,6 +126,22 @@ describe('connector writes under firestore.rules', () => {
     const types = (await ctx.fs.list('households', hid, 'events')).map((e) => e.data.type).sort();
     expect(types.filter((t) => t === 'consumed')).toHaveLength(2);
     expect(types.filter((t) => t === 'discarded')).toHaveLength(1);
+  });
+
+  it('edits an item the way the app does', async () => {
+    const rows = listItems(await loadSnapshot(ctx, hid), TODAY, 7);
+    const jog = rows.find((r) => r.product === 'Jogurt')!;
+    const r = await updateItem(ctx, hid, jog.id, { expiresOn: null, location: 'Špajza', opened: true, quantity: 300, addedOn: '2026-12-20' });
+    expect(r).toMatchObject({ location: 'Špajza', expiresOn: null, opened: true, quantity: 300 });
+    const stored = await adminGet(`households/${hid}/items/${jog.id}`);
+    expect(stored?.fields).toMatchObject({
+      locationId: { stringValue: 'loc-02' },
+      expiresOn: { nullValue: null },
+      initialQuantity: { integerValue: '300' },
+      addedOn: { stringValue: '2026-12-20' },
+    });
+    const edited = (await ctx.fs.list('households', hid, 'events')).filter((e) => e.data.type === 'edited');
+    expect(edited).toHaveLength(1);
   });
 
   it('refreshes the Firebase session', async () => {

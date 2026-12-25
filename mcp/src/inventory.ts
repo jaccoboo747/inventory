@@ -482,6 +482,90 @@ export async function consumeItem(ctx: Ctx, hid: string, itemId: string, amount?
   return { product: productName, consumed: amt, remaining: Math.max(0, remaining), unit: item.unit, finished: remaining <= 0 };
 }
 
+export interface ItemPatch {
+  expiresOn?: IsoDate | null;
+  addedOn?: IsoDate;
+  location?: string;
+  opened?: boolean;
+  /** Remaining quantity. */
+  quantity?: number;
+  unit?: Unit;
+}
+
+export interface UpdateResult {
+  product: string;
+  changed: string[];
+  quantity: number;
+  unit: Unit;
+  location: string;
+  expiresOn: IsoDate | null;
+  opened: boolean;
+}
+
+/** Edits an active item like the app's edit screen, logged as an 'edited' event. */
+export async function updateItem(ctx: Ctx, hid: string, itemId: string, patch: ItemPatch): Promise<UpdateResult> {
+  const { item, productName } = await loadActiveItem(ctx, hid, itemId);
+  const locations = (await ctx.fs.list('households', hid, 'locations')).map(toNamed).sort(byOrder);
+  const data: Record<string, Plain> = {};
+
+  if (patch.expiresOn !== undefined) {
+    if (patch.expiresOn !== null && !validIso(patch.expiresOn)) {
+      throw new InventoryError(`Neplatný dátum spotreby „${patch.expiresOn}“, použi formát RRRR-MM-DD.`);
+    }
+    data.expiresOn = patch.expiresOn;
+  }
+  if (patch.addedOn !== undefined) {
+    if (!validIso(patch.addedOn) || patch.addedOn > ctx.today) {
+      throw new InventoryError(`Neplatný dátum pridania „${patch.addedOn}“.`);
+    }
+    data.addedOn = patch.addedOn;
+  }
+  if (patch.location !== undefined) {
+    const loc = findByName(locations, patch.location);
+    if (!loc) throw new InventoryError(`Neznáme miesto „${patch.location}“. Možnosti: ${names(locations)}.`);
+    data.locationId = loc.id;
+  }
+  if (patch.opened !== undefined) data.opened = patch.opened;
+  if (patch.unit !== undefined) data.unit = patch.unit;
+  if (patch.quantity !== undefined) {
+    const q = roundQty(patch.quantity);
+    if (!(q > 0 && q <= 1_000_000)) {
+      throw new InventoryError('Množstvo musí byť kladné číslo. Na spotrebovanie celej položky použi consume_item.');
+    }
+    data.quantity = q;
+    // Same as the app: the initial amount is never below what is left.
+    if (q > item.initialQuantity) data.initialQuantity = q;
+  }
+  if (Object.keys(data).length === 0) throw new InventoryError('Nezadal si nič na zmenu.');
+
+  const next = {
+    quantity: (data.quantity as number | undefined) ?? item.quantity,
+    unit: (data.unit as Unit | undefined) ?? item.unit,
+    locationId: (data.locationId as string | undefined) ?? item.locationId,
+    expiresOn: data.expiresOn !== undefined ? (data.expiresOn as IsoDate | null) : item.expiresOn,
+    opened: (data.opened as boolean | undefined) ?? item.opened,
+  };
+  await ctx.fs.commit([
+    updateWrite(hhPath(ctx, hid, 'items', item.id), data, { serverTime: ['updatedAt'] }),
+    eventWrite(ctx, hid, 'edited', {
+      itemId: item.id,
+      productId: item.productId,
+      productName,
+      quantity: next.quantity,
+      unit: next.unit,
+    }),
+  ]);
+  return {
+    product: productName,
+    changed: Object.keys(data).filter((k) => k !== 'initialQuantity'),
+    quantity: next.quantity,
+    unit: next.unit,
+    location: locations.find((l) => l.id === next.locationId)?.name ?? '—',
+    expiresOn: next.expiresOn,
+    opened: next.opened,
+  };
+}
+
 export async function discardItem(
   ctx: Ctx,
   hid: string,
