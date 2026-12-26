@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { completeRedirectSignIn, watchAuth, type AppUser } from '../data/auth';
+import { completeRedirectSignIn, setSignInMode, watchAuth, type AppUser } from '../data/auth';
 import { firebaseConfigured } from '../data/firebase';
 import { ensureHousehold } from '../data/household';
 import { sk } from '../i18n/sk';
@@ -20,10 +20,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!firebaseConfigured) return;
-    completeRedirectSignIn().catch((e: unknown) => {
-      console.error(e);
-      setRedirectError(sk.auth.error);
-    });
+    completeRedirectSignIn()
+      .then((failed) => {
+        if (failed) setRedirectError(sk.auth.redirectFailed);
+      })
+      .catch((e: unknown) => {
+        console.error(e);
+        setSignInMode('popup');
+        setRedirectError(sk.auth.redirectFailed);
+      });
     return watchAuth(setUser);
   }, []);
 

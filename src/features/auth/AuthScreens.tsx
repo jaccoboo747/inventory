@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import {
   authErrorCode,
   getSignInMode,
+  isAndroid,
+  POPUP_BLOCKED,
   setSignInMode,
   signInWithGoogle,
   signOut,
@@ -46,6 +48,8 @@ export function SignInScreen({ error }: { error?: string }) {
         const code = authErrorCode(e);
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
           setErr(sk.auth.popupClosed);
+        } else if (code === POPUP_BLOCKED) {
+          setErr(sk.auth.popupBlocked);
         } else {
           console.error(e);
           setErr(sk.auth.error);
@@ -70,18 +74,19 @@ export function SignInScreen({ error }: { error?: string }) {
           {!busy && <GoogleMark />}
           {busy ? sk.auth.signingIn : sk.auth.signIn}
         </Button>
-        <button
-          type="button"
-          className={s.linkBtn}
-          onClick={() => {
-            setSignInMode(otherMode);
-            setMode(otherMode);
-          }}
-        >
-          {mode === 'popup'
-            ? 'Nefunguje prihlásenie? Skúsiť presmerovanie'
-            : 'Prihlasovať cez vyskakovacie okno'}
-        </button>
+        {/* Redirect breaks on Android (see isAndroid), so the switch is not offered there. */}
+        {!isAndroid() && (
+          <button
+            type="button"
+            className={s.linkBtn}
+            onClick={() => {
+              setSignInMode(otherMode);
+              setMode(otherMode);
+            }}
+          >
+            {mode === 'popup' ? sk.auth.tryRedirect : sk.auth.usePopup}
+          </button>
+        )}
         <p className={s.small}>{sk.auth.privacy}</p>
       </div>
     </Shell>
