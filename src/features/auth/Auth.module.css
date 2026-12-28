@@ -86,3 +86,10 @@
     transform: rotate(360deg);
   }
 }
+
+.googleButton {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  width: 100%;
+}

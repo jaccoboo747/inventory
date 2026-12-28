@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   authErrorCode,
   getSignInMode,
@@ -9,6 +9,7 @@ import {
   signOut,
   type SignInMode,
 } from '../../data/auth';
+import { googleButtonAvailable, renderGoogleButton } from '../../data/googleButton';
 import { sk } from '../../i18n/sk';
 import { Button } from '../../ui/Button';
 import s from './Auth.module.css';
@@ -35,10 +36,48 @@ function GoogleMark() {
   );
 }
 
+/**
+ * Android: Google's own button (FedCM account sheet, no popup or redirect).
+ * Falls back to the regular button when the script cannot load.
+ */
+function AndroidGoogleButton({
+  onFallback,
+  onBusy,
+  onError,
+}: {
+  onFallback: () => void;
+  onBusy: (busy: boolean) => void;
+  onError: (message: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let cancelled = false;
+    renderGoogleButton(el, {
+      onStart: () => onBusy(true),
+      onError: (e) => {
+        console.error(e);
+        onBusy(false);
+        onError(sk.auth.error);
+      },
+    }).catch(() => {
+      if (!cancelled) onFallback();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Rendered once; the handlers only set state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <div ref={ref} className={s.googleButton} />;
+}
+
 export function SignInScreen({ error }: { error?: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | undefined>(error);
   const [mode, setMode] = useState<SignInMode>(getSignInMode);
+  const [useGis, setUseGis] = useState(() => isAndroid() && googleButtonAvailable());
 
   const signIn = () => {
     setBusy(true);
@@ -70,10 +109,17 @@ export function SignInScreen({ error }: { error?: string }) {
             {err}
           </p>
         )}
-        <Button variant="primary" size="large" block onClick={signIn} disabled={busy}>
-          {!busy && <GoogleMark />}
-          {busy ? sk.auth.signingIn : sk.auth.signIn}
-        </Button>
+        {useGis ? (
+          <>
+            <AndroidGoogleButton onFallback={() => setUseGis(false)} onBusy={setBusy} onError={setErr} />
+            {busy && <p className={s.small}>{sk.auth.signingIn}</p>}
+          </>
+        ) : (
+          <Button variant="primary" size="large" block onClick={signIn} disabled={busy}>
+            {!busy && <GoogleMark />}
+            {busy ? sk.auth.signingIn : sk.auth.signIn}
+          </Button>
+        )}
         {/* Redirect breaks on Android (see isAndroid), so the switch is not offered there. */}
         {!isAndroid() && (
           <button

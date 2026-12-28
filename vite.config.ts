@@ -13,11 +13,11 @@ function buildCsp(authDomain: string | undefined): string {
   const authFrame = authDomain && /^[a-z0-9.-]+$/i.test(authDomain) ? ` https://${authDomain}` : '';
   return [
     "default-src 'self'",
-    "script-src 'self' 'wasm-unsafe-eval' https://apis.google.com",
-    "style-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'wasm-unsafe-eval' https://apis.google.com https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https://images.openfoodfacts.org https://static.openfoodfacts.org",
     "font-src 'self'",
-    "connect-src 'self' https://*.googleapis.com https://apis.google.com https://world.openfoodfacts.org",
+    "connect-src 'self' https://*.googleapis.com https://apis.google.com https://accounts.google.com/gsi/ https://world.openfoodfacts.org",
     `frame-src 'self'${authFrame} https://accounts.google.com`,
     "worker-src 'self'",
     "manifest-src 'self'",

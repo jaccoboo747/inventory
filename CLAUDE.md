@@ -264,6 +264,7 @@ GET https://world.openfoodfacts.org/api/v2/product/{code}.json
 - Service worker: precache aplikácie; pri novej verzii výzva „Obnoviť“. Cesty `/__/*` vylúč z navigačného fallbacku, inak sa rozbije prihlásenie.
 - `authDomain` nastav na `<project>.web.app` (rovnaká doména ako appka) a pridaj `https://<project>.web.app/__/auth/handler` do povolených redirect URI OAuth klienta.
 - Vo fáze 0 vyskúšaj `signInWithPopup` aj `signInWithRedirect` v nainštalovanej appke na iPhone a nechaj to, čo spoľahlivo funguje.
+- Android (zmena podľa spätnej väzby): popup aj redirect padajú na „missing initial state“, lebo návrat na `/__/auth/handler` Android otvorí v nainštalovanej appke. Na Androide preto tlačidlo Google Identity Services s FedCM a `signInWithCredential`; `https://<project>.web.app` musí byť v Authorized JavaScript origins OAuth klienta.
 - Hosting: SPA rewrite na `index.html`, pre `index.html` a service worker `Cache-Control: no-cache`.
 - Prihlásenie a kameru na telefóne testuj na ostrej `web.app` adrese. Lokálny vývoj beží na emulátoroch.
 

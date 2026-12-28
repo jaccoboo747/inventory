@@ -56,7 +56,7 @@ npm run build
    npx firebase login
    cp .firebaserc.example .firebaserc   # a doplň project-id
    ```
-6. **OAuth redirect URI:** [Google Cloud console](https://console.cloud.google.com/apis/credentials) → vyber projekt → Credentials → OAuth 2.0 Client IDs → „Web client (auto created by Google Service)“ → **Authorized redirect URIs** → pridaj `https://<project-id>.web.app/__/auth/handler` → Save. V Authentication → Settings → Authorized domains musí byť `<project-id>.web.app` (býva tam automaticky).
+6. **OAuth redirect URI:** [Google Cloud console](https://console.cloud.google.com/apis/credentials) → vyber projekt → Credentials → OAuth 2.0 Client IDs → „Web client (auto created by Google Service)“ → **Authorized redirect URIs** → pridaj `https://<project-id>.web.app/__/auth/handler` → Save. V Authentication → Settings → Authorized domains musí byť `<project-id>.web.app` (býva tam automaticky). V tom istom klientovi pridaj do **Authorized JavaScript origins** `https://<project-id>.web.app` a jeho Client ID vlož do `.env.local` ako `VITE_GOOGLE_CLIENT_ID`: na Androide sa prihlasuje tlačidlom „Prihlásiť sa cez Google“ od Googlu (FedCM), lebo návrat presmerovania na `/__/auth/handler` Android otvára v nainštalovanej appke a prihlásenie padá („missing initial state“).
 7. **Nasadenie:**
    ```bash
    npm run deploy     # build + hosting + pravidlá + indexy
